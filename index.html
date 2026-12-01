@@ -572,11 +572,11 @@ function sheetXML(rows,o){let links=[],xml=`<?xml version="1.0" encoding="UTF-8"
   return {xml,rels}}
 const XSTYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="#,##0 &quot;€&quot;"/><numFmt numFmtId="166" formatCode="+0.0%;-0.0%;0.0%"/></numFmts>
-<fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><u/><sz val="10"/><color rgb="FF1F5FBF"/><name val="Arial"/></font><font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Arial"/></font><font><i/><sz val="9"/><color rgb="FF667085"/><name val="Arial"/></font></fonts>
-<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3EC"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fonts count="6"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><u/><sz val="10"/><color rgb="FF1F5FBF"/><name val="Arial"/></font><font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Arial"/></font><font><i/><sz val="9"/><color rgb="FF667085"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FF1F3864"/><name val="Arial"/></font></fonts>
+<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3EC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF2F8"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD0D5DD"/></left><right style="thin"><color rgb="FFD0D5DD"/></right><top style="thin"><color rgb="FFD0D5DD"/></top><bottom style="thin"><color rgb="FFD0D5DD"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="12">
+<cellXfs count="16">
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
 <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
 <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
@@ -589,6 +589,10 @@ const XSTYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShee
 <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
 <xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
 <xf numFmtId="165" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="5" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="165" fontId="5" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="166" fontId="5" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="5" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
 </cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 function buildXLSX(sheets){const enc=new TextEncoder();const E=(n,s)=>({name:n,data:enc.encode(s)});
   const files=[E("[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`),
@@ -642,7 +646,28 @@ async function exportXLSX(){
     const ext=(d.name.match(/\.([^.]+)$/)||[,""])[1].toUpperCase();
     r2.push({cells:[T(c.affaire),T(a.nom),T(c.lot),T(c.st),T(c.statut),M(c.montant),p?{v:d.name,s:7,link:p}:T(d.name),T(ext),{v:Math.max(1,Math.round((d.size||0)/1024)),s:10},D(d.added),T(p||(withZip?"Fichier introuvable sur ce poste":"Dans l'application"))]})})});
   if(!nfile)r2.push({cells:[T("Aucun fichier joint pour ce périmètre.",9)]});
-  const sheets=[{name:"Offres",rows:r1,o:{widths:[10,24,18,24,14,24,18,14,26,13,13,13,13,14,12,9,9,40],freeze:4,filter:`A4:R${last1}`}},
+  // Feuille 0 : synthèse par lot
+  const allC=DB.consultations.filter(c=>c.st&&(!num||c.affaire===num));
+  const H0=["N° affaire","Affaire","Lot","Estimation (€ HT)","Consultés","Offres reçues","Moins-disant","Offre moins-disant (€ HT)","Écart / estimation","2e offre","Montant 2e (€ HT)","Écart 2e / moins-disant","Offre la plus haute (€ HT)","Retenu","Offre du moins-disant"];
+  const r0=[{cells:[T(num?`Synthèse par lot – ${a0.num} ${a0.nom}${a0.client?" – "+a0.client:""}`:"Synthèse par lot – toutes affaires",8)],ht:22},{cells:[T(`Situation au ${fd(t)}${DB.params.societe?" – "+DB.params.societe:""}. Montants en euros HT. Moins-disant : offre la plus basse reçue sur le lot.`,9)]},null,{cells:H0.map(h=>T(h,1)),ht:30}];
+  const affs=[...new Set(allC.map(c=>c.affaire))].sort((x,y)=>x.localeCompare(y,"fr"));let nLots=0,nLD=0;
+  for(const an of affs){const a=aff(an)||{};const ac=allC.filter(c=>c.affaire===an);
+    const lots=[...new Set(ac.map(c=>c.lot))].sort((x,y)=>li(x)-li(y)||x.localeCompare(y,"fr"));const first=r0.length+1;
+    for(const l of lots){const ls=ac.filter(c=>c.lot===l),R=r0.length+1;nLots++;
+      const est=Math.max(0,...ls.map(c=>Number(c.estimation)||0))||null;
+      const off=ls.filter(c=>Number(c.montant)>0).sort((x,y)=>x.montant-y.montant);const ret=ls.filter(c=>c.statut==="Retenu").map(c=>c.st).join(", ");
+      const md=off[0],o2=off[1];if(md)nLD++;
+      const mdDocs=md?docsOf(md):[];const p0=mdDocs.length?paths[mdDocs[0].id]:null;
+      r0.push({cells:[T(an),T(a.nom),T(l),M(est),{v:ls.length,s:10},{v:off.length,s:10},md?{v:md.st,s:15}:T("Aucune offre"),{v:md?Number(md.montant):null,s:md?11:4},
+        {f:`IF(AND(H${R}>0,D${R}>0),H${R}/D${R}-1,"")`,v:(md&&est)?md.montant/est-1:"",s:5},T(o2?o2.st:""),M(o2?o2.montant:null),
+        {f:`IF(AND(K${R}>0,H${R}>0),K${R}/H${R}-1,"")`,v:o2?o2.montant/md.montant-1:"",s:5},M(off.length?off[off.length-1].montant:null),T(ret),
+        p0?{v:mdDocs.map(d=>d.name).join("\n"),s:7,link:p0}:T(mdDocs.length?mdDocs.map(d=>d.name).join("\n"):(md?"Aucun fichier joint":""),6)],
+        ht:mdDocs.length>1?Math.min(15*mdDocs.length,90):undefined})}
+    const last=r0.length,R=r0.length+1;
+    r0.push({cells:[{v:an,s:12},{v:`Total ${a.nom||an} (lots avec offre)`,s:12},{v:"",s:12},{f:`SUMIFS(D${first}:D${last},H${first}:H${last},">0")`,v:null,s:13},{f:`SUM(E${first}:E${last})`,v:null,s:12},{f:`SUM(F${first}:F${last})`,v:null,s:12},{v:"",s:12},{f:`SUM(H${first}:H${last})`,v:null,s:13},
+      {f:`IF(AND(H${R}>0,D${R}>0),H${R}/D${R}-1,"")`,v:null,s:14},{v:"",s:12},{v:"",s:12},{v:"",s:12},{v:"",s:12},{v:"",s:12},{v:"",s:12}]})}
+  r0.push(null,{cells:[T(`${nLots} lot(s) consulté(s), dont ${nLD} avec au moins une offre. Total : estimation des seuls lots ayant une offre, comparée à la somme des moins-disants.`,9)]});
+  const sheets=[{name:"Synthèse par lot",rows:r0,o:{widths:[10,24,26,14,10,10,24,16,12,22,14,13,16,18,36],freeze:4}},{name:"Offres",rows:r1,o:{widths:[10,24,18,24,14,24,18,14,26,13,13,13,13,14,12,9,9,40],freeze:4,filter:`A4:R${last1}`}},
     {name:"Fichiers joints",rows:r2,o:{widths:[10,24,24,24,13,14,40,8,10,12,60],freeze:4,filter:nfile?`A4:K${nfile+4}`:null}}];
   const xf=buildXLSX(sheets);const xlsx=zipStore(xf);
   const base=`Offres-${num?safeName(num)+"-":""}${t}`;
