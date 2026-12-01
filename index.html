@@ -697,9 +697,11 @@ function pdfDialog(){
     <span class="hint">Une affaire seule : avancement détaillé lot par lot, pour une réunion avec son maître d'ouvrage.</span></div>
     <div class="field full"><label>Titre du document</label><input id="pdf_title" value="Point d'avancement des consultations"></div>
     <label class="full" style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pdf_noms"> Afficher le nom des entreprises retenues</label>
-    <p class="hint full" style="margin:0">Le PDF ne contient ni montants d'offres ni coordonnées des sous-traitants.</p>`,
+    <label class="full" style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pdf_synth" onchange="pdfSynthToggle(this)"> <span>Ajouter la synthèse par lot (moins-disant)<br><span class="muted">Page supplémentaire : estimation, moins-disant et son offre, écarts, 2e offre, attribution.</span></span></label>
+    <p class="hint full" style="margin:0" id="pdf_conf">Le PDF ne contient ni montants d'offres ni coordonnées des sous-traitants.</p>`,
   null,`<button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" onclick="makePDF()">Télécharger le PDF</button>`);
 }
+function pdfSynthToggle(el){document.getElementById("pdf_conf").textContent=el.checked?"Attention : la synthèse par lot fait apparaître le nom des moins-disants et les montants des offres. Les coordonnées des sous-traitants restent exclues.":"Le PDF ne contient ni montants d'offres ni coordonnées des sous-traitants."}
 const PW=842,PH=595; // A4 paysage
 function pdfEnc(t){t=String(t??"").replace(/[\u202F\u00A0]/g," ");const map={"€":128,"‚":130,"„":132,"…":133,"‰":137,"Œ":140,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151,"œ":156,"Ÿ":159};
   let o="";for(const ch of t){const c=ch.charCodeAt(0);let b=map[ch]??(c<256&&!(c>=128&&c<160)?c:63);const x=String.fromCharCode(b);o+=(x==="("||x===")"||x==="\\")?"\\"+x:x}return o}
@@ -723,7 +725,7 @@ function buildPDF(pages){
   const b=new Uint8Array(out.length);for(let i=0;i<out.length;i++)b[i]=out.charCodeAt(i)&255;return b;
 }
 function makePDF(){
-  const num=document.getElementById("pdf_aff").value, title=document.getElementById("pdf_title").value.trim()||"Point d'avancement des consultations", noms=document.getElementById("pdf_noms").checked;
+  const num=document.getElementById("pdf_aff").value, title=document.getElementById("pdf_title").value.trim()||"Point d'avancement des consultations", noms=document.getElementById("pdf_noms").checked, synth=document.getElementById("pdf_synth").checked;
   const a=num?aff(num):null; const all=DB.consultations.filter(c=>!num||c.affaire===num); const cs=all.filter(c=>c.st);
   const recu=cs.filter(c=>RECU.includes(c.statut)).length, sr=cs.filter(pending).length, late=cs.filter(isLate).length;
   const ds=all.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((p,q)=>p+q,0)/ds.length:null;
@@ -773,7 +775,35 @@ function makePDF(){
       p.text(al==="center"?cx+cw/2:cx+6,y+13,String(v??""),{size:9,color:col,bold:b||k===0,align:al,max:cw-8});cx+=cw});
     p.line(tx,y+19,tx+tW,y+19);y+=19});
   p.text(tx,y+14,"En rouge : échéance dépassée sans réponse d'au moins une entreprise.",{size:7.5,color:MUT});
-  pages.forEach((pp,i)=>{pp.line(36,PH-34,PW-36,PH-34);pp.text(36,PH-20,"Délai moyen de réponse : jours entre la consultation et la réception de l'offre. Document sans montants ni coordonnées d'entreprises.",{size:7.5,color:MUT,max:640});
+  if(synth){
+    const sx=36,sW=PW-72,li=l=>{const i=DB.lots.indexOf(l);return i<0?999:i};
+    const SC=(num?[]:[["N°",.06,"left"]]).concat([["Lot",num?.24:.23,"left"],["Estimation",.09,"right"],["Offres reçues",num?.06:.05,"center"],["Moins-disant",num?.18:.15,"left"],["Offre moins-disant",.10,"right"],["Écart / estimation",.08,"center"],["2e offre",.10,"right"],["Écart 2e / 1re offre",.07,"center"],["Attribution",num?.08:.08,"left"]]);
+    const tot=SC.reduce((t,c)=>t+c[1],0);SC.forEach(c=>c[1]=c[1]/tot);
+    const pc=x=>x===null?"–":(x>0?"+":"")+(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %";
+    const sHead=()=>{p.text(sx,y,"Synthèse par lot – moins-disant",{size:11,bold:true,color:NAVY});p.text(sx+sW,y,"Montants en euros HT",{size:8,color:MUT,align:"right"});y+=8;
+      p.rect(sx,y,sW,26,NAVY);let cx=sx;SC.forEach(([h,w,al])=>{const cw=w*sW;const ls=wrap2(h,8,cw-8,true);const X=al==="center"?cx+cw/2:al==="right"?cx+cw-6:cx+6;ls.forEach((ln,j)=>p.text(X,y+(ls.length>1?11+j*9:16),ln,{size:8,bold:true,color:"#FFFFFF",align:al}));cx+=cw});y+=26};
+    header();sHead();
+    const drawRow=(cells,o={})=>{if(y>PH-60){header();sHead()}
+      if(o.total)p.rect(sx,y,sW,19,"#EEF2F8");else if(o.zebra)p.rect(sx,y,sW,19,"#F8F9FB");let cx=sx;
+      cells.forEach((v,k)=>{const [h,w,al]=SC[k];const cw=w*sW;const X=al==="center"?cx+cw/2:al==="right"?cx+cw-6:cx+6;
+        const st=(o.styles&&o.styles[k])||{};if(st.bg)p.rect(cx+1,y+1,cw-2,17,st.bg);
+        p.text(X,y+13,String(v??""),{size:9,color:st.color||(o.total?NAVY:"#1B2430"),bold:!!(o.total||st.bold),align:al,max:cw-8});cx+=cw});
+      p.line(sx,y+19,sx+sW,y+19);y+=19};
+    const affs=num?[num]:DB.affaires.map(x=>x.num).filter(n=>all.some(c=>c.affaire===n&&c.st));let zi=0,nl=0;
+    for(const an of affs){const ac=all.filter(c=>c.affaire===an&&c.st);const lots=[...new Set(ac.map(c=>c.lot))].sort((x,z)=>li(x)-li(z)||x.localeCompare(z,"fr"));let tE=0,tM=0,tO=0;
+      for(const l of lots){nl++;const ls=ac.filter(c=>c.lot===l);const est=Math.max(0,...ls.map(c=>Number(c.estimation)||0))||null;
+        const off=ls.filter(c=>Number(c.montant)>0).sort((x,z)=>x.montant-z.montant);const md=off[0],o2=off[1];const ret=ls.filter(c=>c.statut==="Retenu");
+        const e1=(md&&est)?md.montant/est-1:null,e2=o2?o2.montant/md.montant-1:null;if(md){tM+=Number(md.montant);tO+=off.length;if(est)tE+=est}
+        const cells=(num?[]:[an]).concat([l,eur(est)||"–",off.length,md?md.st:"Aucune offre",md?eur(md.montant):"–",pc(e1),o2?eur(o2.montant):"–",pc(e2),ret.length?(noms?ret.map(c=>c.st).join(", "):"Attribué"):"En cours"]);
+        const b=num?0:1,sty={};sty[b+3]=md?{bold:true,color:"#1E6B3A"}:{color:MUT};sty[b+4]=md?{bold:true,color:"#1E6B3A",bg:"#E8F3EC"}:{};
+        if(e1!==null&&Math.abs(e1)>.15)sty[b+5]={bold:true,color:"#B42318"};sty[b+8]=ret.length?{bold:true,color:"#1E6B3A"}:{color:MUT};
+        drawRow(cells,{zebra:zi++%2,styles:sty})}
+      const eT=(tE&&tM)?tM/tE-1:null;const af=aff(an)||{};
+      drawRow((num?[]:[an]).concat([num?"Total des lots avec offre":`Total ${af.nom||an}`,eur(tE||null)||"–",tO,"",eur(tM||null)||"–",pc(eT),"","",""]),{total:true,styles:{[(num?0:1)+5]:eT!==null&&Math.abs(eT)>.15?{bold:true,color:"#B42318"}:{}}})}
+    if(!nl)drawRow((num?[]:[""]).concat(["Aucun lot consulté","","","","","","","",""]));
+    p.text(sx,y+14,"Moins-disant : offre la plus basse reçue sur le lot. Total : estimation des seuls lots ayant une offre, comparée à la somme des moins-disants. En rouge : écart supérieur à 15 %.",{size:7.5,color:MUT,max:sW});
+  }
+  pages.forEach((pp,i)=>{pp.line(36,PH-34,PW-36,PH-34);pp.text(36,PH-20,synth?"Délai moyen de réponse : jours entre la consultation et la réception de l'offre. Document sans coordonnées d'entreprises.":"Délai moyen de réponse : jours entre la consultation et la réception de l'offre. Document sans montants ni coordonnées d'entreprises.",{size:7.5,color:MUT,max:640});
     pp.text(PW-36,PH-20,`Page ${i+1} / ${pages.length}`,{size:7.5,color:MUT,align:"right"})});
   const bytes=buildPDF(pages);
   const name=`Point-consultations-${num?num.replace(/[^\w-]+/g,"_")+"-":""}${todayISO()}.pdf`;
