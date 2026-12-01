@@ -347,8 +347,8 @@ function dash(){
     </div></div>
     <div class="card"><h2>Avancement par affaire</h2>
       ${rows.length?`<div class="body" style="padding-bottom:4px"><div class="legend"><span><i style="background:#1e6b3a"></i>Offres reçues</span><span><i style="background:#d18a00"></i>Sans réponse</span><span><i style="background:#b0b7c3"></i>Déclinés</span></div></div>
-      <div style="overflow-x:auto"><table class="tdash"><thead><tr><th>N°</th><th>Affaire</th><th style="min-width:90px">Réponses</th><th class="c">Consultés</th><th class="c">Offres</th><th class="c">Taux</th><th class="c">Dossiers déposés</th><th class="c">Prochaine échéance</th><th class="c">Délai moyen</th></tr></thead><tbody>
-      ${rows.map(({a,s})=>`<tr><td>${esc(a.num)}</td><td>${esc(a.nom)}</td><td><div class="stack" style="width:${Math.max(30,s.consult/amax*100)}%">${s.consult?`<i style="width:${s.recu/s.consult*100}%;background:#1e6b3a"></i><i style="width:${s.sr/s.consult*100}%;background:#d18a00"></i><i style="width:${s.dec/s.consult*100}%;background:#b0b7c3"></i>`:""}</div></td>
+      <div style="overflow-x:auto"><table class="tdash"><thead><tr><th>N°</th><th>Affaire</th><th>Chargé d'affaires</th><th style="min-width:90px">Réponses</th><th class="c">Consultés</th><th class="c">Offres</th><th class="c">Taux</th><th class="c">Dossiers déposés</th><th class="c">Prochaine échéance</th><th class="c">Délai moyen</th></tr></thead><tbody>
+      ${rows.map(({a,s})=>`<tr><td>${esc(a.num)}</td><td>${esc(a.nom)}</td><td>${a.charge?esc(a.charge):`<span class="muted">—</span>`}</td><td><div class="stack" style="width:${Math.max(30,s.consult/amax*100)}%">${s.consult?`<i style="width:${s.recu/s.consult*100}%;background:#1e6b3a"></i><i style="width:${s.sr/s.consult*100}%;background:#d18a00"></i><i style="width:${s.dec/s.consult*100}%;background:#b0b7c3"></i>`:""}</div></td>
         <td class="c">${s.consult}</td><td class="c">${s.recu}</td><td class="c">${s.taux===null?"—":Math.round(s.taux*100)+" %"}</td><td class="c">${s.consult?s.depot+" / "+s.consult:"—"}</td>
         <td class="c">${s.next?`<span class="${s.next<todayISO()?"late":days(s.next,todayISO())<=3?"soon":""}">${fd(s.next)}</span>`:"—"}</td><td class="c">${s.delai===null?"—":s.delai.toLocaleString("fr-FR",{maximumFractionDigits:1})+" j"}</td></tr>`).join("")}
       </tbody></table></div>`:`<div class="empty"><b>Aucune affaire</b>Créez une affaire pour commencer.</div>`}
@@ -824,9 +824,9 @@ function makePDF(){
     rows=lots.map(l=>{const ls=all.filter(c=>c.lot===l&&c.st);const ret=ls.filter(c=>c.statut==="Retenu");const nx=nextOf(all.filter(c=>c.lot===l));const lt=ls.some(isLate);
       return {cells:[l,ls.length,ls.filter(c=>RECU.includes(c.statut)).length,ls.filter(pending).length,ls.filter(c=>c.statut==="Décliné").length,fd(nx)||"–",ret.length?(noms?ret.map(c=>c.st).join(", "):"Attribué"):"En cours"],late:lt,done:ret.length>0}});
   }else{ttl="Avancement par affaire";
-    C=[["N°",.07,"left"],["Affaire",.24,"left"],["Client",.16,"left"],["Entreprises consultées",.10,"center"],["Offres reçues",.08,"center"],["Taux de réponse",.08,"center"],["Sans réponse",.08,"center"],["Prochaine échéance",.12,"center"],["Délai moyen",.07,"center"]];
+    C=[["N°",.06,"left"],["Affaire",.19,"left"],["Client",.14,"left"],["Chargé d'affaires",.13,"left"],["Entreprises consultées",.09,"center"],["Offres reçues",.07,"center"],["Taux de réponse",.07,"center"],["Sans réponse",.07,"center"],["Prochaine échéance",.11,"center"],["Délai moyen",.07,"center"]];
     rows=DB.affaires.map(af=>{const s=statsAffaire(af.num);const lt=DB.consultations.some(c=>c.affaire===af.num&&isLate(c));
-      return {cells:[af.num,af.nom,af.client,s.consult,s.recu,s.taux===null?"–":Math.round(s.taux*100)+" %",s.sr,fd(s.next)||"–",s.delai===null?"–":f1(s.delai)+" j"],late:lt}});
+      return {cells:[af.num,af.nom,af.client,af.charge||"–",s.consult,s.recu,s.taux===null?"–":Math.round(s.taux*100)+" %",s.sr,fd(s.next)||"–",s.delai===null?"–":f1(s.delai)+" j"],late:lt}});
   }
   const drawHead=()=>{p.text(tx,y,ttl,{size:11,bold:true,color:NAVY});y+=8;p.rect(tx,y,tW,26,NAVY);let cx=tx;C.forEach(([h,w,al])=>{const cw=w*tW;const ls=wrap2(h,8,cw-8,true);ls.forEach((ln,j)=>p.text(al==="center"?cx+cw/2:cx+6,y+(ls.length>1?11+j*9:16),ln,{size:8,bold:true,color:"#FFFFFF",align:al}));cx+=cw});y+=26};
   drawHead();
@@ -835,7 +835,7 @@ function makePDF(){
     if(i%2)p.rect(tx,y,tW,19,"#F8F9FB");let cx=tx;
     r.cells.forEach((v,k)=>{const [h,w,al]=C[k];const cw=w*tW;let col="#1B2430",b=false;
       if(num&&k===6){col=r.done?"#1E6B3A":MUT;b=r.done}
-      if(((num&&k===5)||(!num&&k===7))&&r.late){col="#B42318";b=true}
+      if(((num&&k===5)||(!num&&k===8))&&r.late){col="#B42318";b=true}
       p.text(al==="center"?cx+cw/2:cx+6,y+13,String(v??""),{size:9,color:col,bold:b||k===0,align:al,max:cw-8});cx+=cw});
     p.line(tx,y+19,tx+tW,y+19);y+=19});
   p.text(tx,y+14,"En rouge : échéance dépassée sans réponse d'au moins une entreprise.",{size:7.5,color:MUT});
