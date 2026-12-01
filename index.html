@@ -354,13 +354,13 @@ function suivi(){
     <span class="muted">${cs.length} ligne(s)</span></div>
   ${!DB.affaires.length?`<div class="card empty"><b>Commencez par créer une affaire</b>Les consultations se rattachent à une affaire.<br><br><button class="btn" onclick="current='affaires';render();editAffaire()">+ Nouvelle affaire</button></div>`:
   !cs.length?`<div class="card empty"><b>Aucune consultation</b>${DB.consultations.length?"Aucun résultat pour ces filtres.":"Ajoutez votre première consultation."}</div>`:
-  `<div class="table-wrap"><table><thead><tr><th>N°</th><th>Affaire</th><th>Client</th><th>Lot</th><th class="num">Estimation</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th>Adresse</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">1re relance</th><th class="c">2e relance</th><th class="c">3e relance</th><th class="c">Réception</th><th class="c">Statut</th><th class="num">Offre (€ HT)</th><th class="c">Fichiers offre</th><th class="c">Écart / estim.</th><th>Observations</th><th></th></tr></thead><tbody>
+  `<div class="table-wrap"><table><thead><tr><th>N°</th><th>Affaire</th><th>Client</th><th>Lot</th><th class="num">Estimation</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th>Adresse</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">1re relance</th><th class="c">2e relance</th><th class="c">3e relance</th><th class="c">Réception</th><th class="c">Dépôt du dossier</th><th class="c">Statut</th><th class="num">Offre (€ HT)</th><th class="c">Fichiers offre</th><th class="c">Écart / estim.</th><th>Observations</th><th></th></tr></thead><tbody>
   ${cs.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st);const j=(c.dateLimite&&!CLOS.includes(c.statut))?days(c.dateLimite,t):null;
     const ec=(c.montant&&c.estimation)?c.montant/c.estimation-1:null;
     return `<tr><td>${esc(c.affaire)}</td><td>${esc(a.nom||"")}</td><td>${esc(a.client||"")}</td><td>${esc(c.lot)}</td><td class="num">${eur(c.estimation)}</td><td><b>${esc(c.st)}</b></td>
     <td>${c.st?(s?esc(s.interlocuteur):`<span class="miss">Absent de l'annuaire</span>`):""}</td><td>${esc(s?.tel)}</td><td>${s?.email?`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:""}</td><td>${esc(s?.adresse)}</td>
     <td class="c">${fd(c.dateConsult)}</td><td class="c">${fd(c.dateLimite)}</td><td class="c">${j===null?"":`<span class="${j<0?"late":j<=3?"soon":""}">${j}</span>`}</td>
-    <td class="c">${fd(c.relance1)}</td><td class="c">${fd(c.relance2)}</td><td class="c">${fd(c.relance3)}</td><td class="c">${fd(c.dateReception)}</td>
+    <td class="c">${fd(c.relance1)}</td><td class="c">${fd(c.relance2)}</td><td class="c">${fd(c.relance3)}</td><td class="c">${fd(c.dateReception)}</td><td class="c">${fd(c.dateDepot)}</td>
     <td class="c">${pillSt(c.statut)}</td><td class="num">${eur(c.montant)}</td><td class="c">${c.st?docBtn(c):""}</td><td class="c ${ec!==null&&Math.abs(ec)>.15?"over":""}">${ec===null?"":pct(ec,true)}</td><td class="wrap">${esc(c.obs)}</td>
     <td><button class="icon-btn" title="Modifier" onclick="editConsult('${c.id}')">✎</button><button class="icon-btn" title="Dupliquer pour un autre sous-traitant" onclick="editConsult('${c.id}',true)">⧉</button><button class="icon-btn" title="Supprimer" onclick="delConsult('${c.id}')">🗑</button></td></tr>`}).join("")}
   </tbody></table></div>`}`;
@@ -369,7 +369,7 @@ function editConsult(id,dup){
   if(!DB.affaires.length){toast("Créez d'abord une affaire");return}
   const src=DB.consultations.find(x=>x.id===id);
   let c=src?{...src}:{affaire:UI.suiviAff||"",lot:"",estimation:"",st:"",dateConsult:todayISO(),dateLimite:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""};
-  if(dup)Object.assign(c,{docs:[],st:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""});
+  if(dup)Object.assign(c,{docs:[],dateDepot:"",st:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""});
   const editing=src&&!dup;
   modal(editing?"Modifier la consultation":(dup?"Dupliquer pour un autre sous-traitant":"Nouvelle consultation"),`
     <div class="field"><label>Affaire *</label><select id="f_affaire">${affOpts(c.affaire,"Choisir…")}</select></div>
@@ -383,13 +383,14 @@ function editConsult(id,dup){
     <div class="field"><label>2e relance</label><input type="date" id="f_relance2" value="${esc(c.relance2)}"></div>
     <div class="field"><label>3e relance</label><input type="date" id="f_relance3" value="${esc(c.relance3)}"></div>
     <div class="field"><label>Date de réception de l'offre</label><input type="date" id="f_dateReception" value="${esc(c.dateReception)}"></div>
+    <div class="field"><label>Date de dépôt du dossier</label><input type="date" id="f_dateDepot" value="${esc(c.dateDepot||"")}"></div>
     <div class="field"><label>Statut</label><select id="f_statut">${opts(STATUTS,c.statut,"—")}</select></div>
     <div class="field"><label>Montant de l'offre (€ HT)</label><input id="f_montant" inputmode="decimal" value="${esc(c.montant)}"></div>
     <div class="field full"><label>Observations</label><textarea id="f_obs" rows="2">${esc(c.obs)}</textarea></div>
     <div class="field full"><label>Fichiers de l'offre (PDF, devis, DPGF…)${editing&&docsOf(src).length?` – déjà joints : ${docsOf(src).length}`:""}</label><input type="file" id="f_files" multiple></div>`,
   ()=>{const v=k=>document.getElementById("f_"+k).value.trim();
     if(!v("affaire")||!v("lot")||!v("st")){toast("Affaire, lot et sous-traitant obligatoires");return false}
-    const o={affaire:v("affaire"),lot:v("lot"),st:v("st"),estimation:num(v("estimation")),dateConsult:v("dateConsult"),dateLimite:v("dateLimite"),relance1:v("relance1"),relance2:v("relance2"),relance3:v("relance3"),dateReception:v("dateReception"),statut:v("statut"),montant:num(v("montant")),obs:v("obs")};
+    const o={affaire:v("affaire"),lot:v("lot"),st:v("st"),estimation:num(v("estimation")),dateConsult:v("dateConsult"),dateLimite:v("dateLimite"),relance1:v("relance1"),relance2:v("relance2"),relance3:v("relance3"),dateReception:v("dateReception"),dateDepot:v("dateDepot"),statut:v("statut"),montant:num(v("montant")),obs:v("obs")};
     if(o.montant!==""&&o.statut&&!CLOS.includes(o.statut))o.statut="Offre reçue";
     if(o.montant!==""&&!o.dateReception)o.dateReception=todayISO();
     const fl=document.getElementById("f_files").files;
@@ -517,9 +518,9 @@ function importJSON(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{c
     if(fx){try{await fClear();for(const x of fx)await fPut({id:x.id,cid:x.cid,name:x.name,type:x.type,size:x.size,added:x.added,blob:b64ToBlob(x.data,x.type)})}catch(e){toast("Certains fichiers n'ont pas pu être restaurés")}}
     DB=Object.assign(blank(),d);save();render();toast("Sauvegarde importée"+(fx?` avec ${fx.length} fichier(s)`:""))})}catch(e){toast("Fichier de sauvegarde invalide")}};r.readAsText(f)}
 function exportCSV(){
-  const H=["N° affaire","Nom de l'affaire","Client","Lot","Montant estimé (€ HT)","Sous-traitant","Interlocuteur","Téléphone","E-mail","Adresse","Date de consultation","Date limite de remise","1re relance","2e relance","3e relance","Date de réception","Statut","Montant offre (€ HT)","Observations"];
+  const H=["N° affaire","Nom de l'affaire","Client","Lot","Montant estimé (€ HT)","Sous-traitant","Interlocuteur","Téléphone","E-mail","Adresse","Date de consultation","Date limite de remise","1re relance","2e relance","3e relance","Date de réception","Date de dépôt du dossier","Statut","Montant offre (€ HT)","Observations"];
   const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
-  const rows=DB.consultations.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st)||{};return [c.affaire,a.nom,a.client,c.lot,String(c.estimation).replace(".",","),c.st,s.interlocuteur,s.tel,s.email,s.adresse,fd(c.dateConsult),fd(c.dateLimite),fd(c.relance1),fd(c.relance2),fd(c.relance3),fd(c.dateReception),c.statut,String(c.montant).replace(".",","),c.obs].map(q).join(";")});
+  const rows=DB.consultations.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st)||{};return [c.affaire,a.nom,a.client,c.lot,String(c.estimation).replace(".",","),c.st,s.interlocuteur,s.tel,s.email,s.adresse,fd(c.dateConsult),fd(c.dateLimite),fd(c.relance1),fd(c.relance2),fd(c.relance3),fd(c.dateReception),fd(c.dateDepot),c.statut,String(c.montant).replace(".",","),c.obs].map(q).join(";")});
   download(`suivi-consultations-${todayISO()}.csv`,"\ufeff"+[H.map(q).join(";"),...rows].join("\r\n"),"text/csv;charset=utf-8");toast("CSV exporté")}
 
 /* ---------- Modales ---------- */
