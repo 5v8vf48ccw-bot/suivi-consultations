@@ -219,7 +219,7 @@ function dash(){
   const cs=DB.consultations.filter(c=>c.st);
   const recu=cs.filter(c=>RECU.includes(c.statut)).length, sr=cs.filter(pending).length, late=cs.filter(isLate).length;
   const ds=DB.consultations.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null;
-  head("Tableau de bord",`Situation au ${fd(todayISO())} – toutes affaires confondues`);
+  head("Tableau de bord",`Situation au ${fd(todayISO())} – toutes affaires confondues`,`<button class="btn" onclick="pdfDialog()">Exporter en PDF</button>`);
   const k=(l,v,c="")=>`<div class="card kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   const counts=STATUTS.map(s=>[s,cs.filter(c=>c.statut===s).length]); const nr=cs.filter(c=>!c.statut).length; if(nr)counts.push(["Non renseigné",nr]);
   const max=Math.max(1,...counts.map(x=>x[1]));
@@ -466,6 +466,97 @@ function closeModal(){document.getElementById("overlay").classList.remove("open"
 function confirmBox(text,fn){modal("Confirmation",`<p class="full" style="margin:0">${text}</p>`,null,`<button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn danger" id="okc">Confirmer</button>`);document.getElementById("okc").onclick=()=>{closeModal();fn()}}
 document.getElementById("overlay").addEventListener("mousedown",e=>{if(e.target.id==="overlay")closeModal()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal();if(e.key==="Enter"&&onSave&&e.target.tagName!=="TEXTAREA"&&document.getElementById("overlay").classList.contains("open")){e.preventDefault();doSave()}});
+
+/* ---------- Export PDF (générateur intégré, hors ligne) ---------- */
+function pdfDialog(){
+  if(!DB.affaires.length){toast("Aucune affaire à exporter");return}
+  modal("Exporter le tableau de bord en PDF",`
+    <div class="field full"><label>Périmètre</label><select id="pdf_aff">${affOpts("","Toutes les affaires (synthèse)")}</select>
+    <span class="hint">Une affaire seule : avancement détaillé lot par lot, pour une réunion avec son maître d'ouvrage.</span></div>
+    <div class="field full"><label>Titre du document</label><input id="pdf_title" value="Point d'avancement des consultations"></div>
+    <label class="full" style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pdf_noms"> Afficher le nom des entreprises retenues</label>
+    <p class="hint full" style="margin:0">Le PDF ne contient ni montants d'offres ni coordonnées des sous-traitants.</p>`,
+  null,`<button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" onclick="makePDF()">Télécharger le PDF</button>`);
+}
+const PW=842,PH=595; // A4 paysage
+function pdfEnc(t){t=String(t??"").replace(/[\u202F\u00A0]/g," ");const map={"€":128,"‚":130,"„":132,"…":133,"‰":137,"Œ":140,"‘":145,"’":146,"“":147,"”":148,"•":149,"–":150,"—":151,"œ":156,"Ÿ":159};
+  let o="";for(const ch of t){const c=ch.charCodeAt(0);let b=map[ch]??(c<256&&!(c>=128&&c<160)?c:63);const x=String.fromCharCode(b);o+=(x==="("||x===")"||x==="\\")?"\\"+x:x}return o}
+function tw(t,size,bold){let w=0;for(const ch of String(t??"")){const c=ch;let u=/[0-9]/.test(c)?556:c===" "?278:/[il.,:;'!|]/.test(c)?250:/[fjtr()\-]/.test(c)?333:/[mw]/.test(c)?833:/[MW]/.test(c)?900:/[A-Z]/.test(c)?690:/[%€]/.test(c)?800:/[0-9\/]/.test(c)?556:505;w+=u*(bold?1.06:1)}return w*size/1000}
+function fit(t,size,max,bold){t=String(t??"");if(tw(t,size,bold)<=max)return t;while(t.length>1&&tw(t+"…",size,bold)>max)t=t.slice(0,-1);return t+"…"}
+function wrap2(t,size,max,bold){const w=String(t).split(" ");let a="";let i=0;for(;i<w.length;i++){const n=a?a+" "+w[i]:w[i];if(tw(n,size,bold)>max&&a)break;a=n}const b=w.slice(i).join(" ");return b?[a,fit(b,size,max,bold)]:[a]}
+function hex(c){return [1,3,5].map(i=>(parseInt(c.slice(i,i+2),16)/255).toFixed(3)).join(" ")}
+class PDFPage{constructor(){this.o=[]}
+  rect(x,y,w,h,fill){this.o.push(`${hex(fill)} rg ${x.toFixed(1)} ${(PH-y-h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f`)}
+  line(x1,y1,x2,y2,col="#DFE3EA",w=0.6){this.o.push(`${hex(col)} RG ${w} w ${x1} ${PH-y1} m ${x2} ${PH-y2} l S`)}
+  text(x,y,t,{size=10,bold=false,color="#1B2430",align="left",max=0}={}){if(t===""||t==null)return;t=String(t);if(max)t=fit(t,size,max,bold);let w=tw(t,size,bold);if(align==="right")x-=w;if(align==="center")x-=w/2;
+    this.o.push(`BT /${bold?"F2":"F1"} ${size} Tf ${hex(color)} rg ${x.toFixed(1)} ${(PH-y).toFixed(1)} Td (${pdfEnc(t)}) Tj ET`)}}
+function buildPDF(pages){
+  const objs=[];const add=s=>{objs.push(s);return objs.length};
+  const cat=add(""),pg=add(""),f1=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),f2=add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const kids=[];for(const p of pages){const c=p.o.join("\n");const cs=add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent ${pg} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${cs} 0 R >>`))}
+  objs[cat-1]=`<< /Type /Catalog /Pages ${pg} 0 R >>`;objs[pg-1]=`<< /Type /Pages /Kids [${kids.map(k=>k+" 0 R").join(" ")}] /Count ${kids.length} >>`;
+  let out="%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";const off=[];objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
+  const x=out.length;out+=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`+off.map(n=>String(n).padStart(10,"0")+" 00000 n \n").join("")+`trailer\n<< /Size ${objs.length+1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
+  const b=new Uint8Array(out.length);for(let i=0;i<out.length;i++)b[i]=out.charCodeAt(i)&255;return b;
+}
+function makePDF(){
+  const num=document.getElementById("pdf_aff").value, title=document.getElementById("pdf_title").value.trim()||"Point d'avancement des consultations", noms=document.getElementById("pdf_noms").checked;
+  const a=num?aff(num):null; const all=DB.consultations.filter(c=>!num||c.affaire===num); const cs=all.filter(c=>c.st);
+  const recu=cs.filter(c=>RECU.includes(c.statut)).length, sr=cs.filter(pending).length, late=cs.filter(isLate).length;
+  const ds=all.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((p,q)=>p+q,0)/ds.length:null;
+  const f1=n=>n.toLocaleString("fr-FR",{maximumFractionDigits:1});
+  const NAVY="#1F3864",MUT="#667085";
+  const pages=[];let p,y;
+  const header=()=>{p=new PDFPage();pages.push(p);p.rect(0,0,PW,62,NAVY);p.rect(0,62,PW,3,"#C9A227");
+    p.text(36,30,title,{size:17,bold:true,color:"#FFFFFF",max:520});
+    p.text(36,49,a?`Affaire ${a.num} – ${a.nom}${a.client?" – "+a.client:""}`:"Synthèse toutes affaires",{size:10.5,color:"#D9E1F2",max:560});
+    p.text(PW-36,30,`Situation au ${fd(todayISO())}`,{size:10.5,bold:true,color:"#FFFFFF",align:"right"});
+    if(DB.params.societe||DB.params.signataire)p.text(PW-36,49,[DB.params.societe,DB.params.signataire].filter(Boolean).join(" – "),{size:9.5,color:"#D9E1F2",align:"right",max:250});
+    y=86};
+  header();
+  // KPI
+  const kp=[["Lots consultés",new Set(all.filter(c=>c.lot).map(c=>c.lot)).size,NAVY],["Entreprises consultées",cs.length,NAVY],["Offres reçues",recu,"#1E6B3A"],["Taux de réponse",cs.length?Math.round(recu/cs.length*100)+" %":"–","#1E6B3A"],
+    ["Sans réponse",sr,"#A06D00"],["Dont en retard",late,"#B42318"],["Lots attribués",new Set(cs.filter(c=>c.statut==="Retenu").map(c=>c.affaire+"|"+c.lot)).size,"#1E6B3A"],["Délai moyen de réponse",dm===null?"–":f1(dm)+" j","#6B2FA0"]];
+  if(!num)kp[0]=["Affaires",DB.affaires.length,NAVY];
+  const gw=(PW-72-7*8)/8;kp.forEach(([l,v,c],i)=>{const x=36+i*(gw+8);p.rect(x,y,gw,60,"#F4F6F9");p.rect(x,y,gw,3,c);wrap2(l,8,gw-14,true).forEach((ln,j)=>p.text(x+8,y+15+j*9.5,ln,{size:8,bold:true,color:MUT}));p.text(x+8,y+50,String(v),{size:20,bold:true,color:c})});
+  y+=80;
+  // Statuts
+  p.text(36,y,"Consultations par statut",{size:11,bold:true,color:NAVY});
+  const cols={"À consulter":"#98A2B3","Consulté":"#2C4B80","Relancé":"#D18A00","Offre reçue":"#2E90FA","Décliné":"#B0B7C3","Retenu":"#1E6B3A","Non retenu":"#D0D5DD"};
+  const cnt=STATUTS.map(s=>[s,cs.filter(c=>c.statut===s).length]);const mx=Math.max(1,...cnt.map(x=>x[1]));
+  let sy=y+18;cnt.forEach(([s,n])=>{p.text(36,sy+8,s,{size:9});p.rect(106,sy,112,10,"#EEF0F3");if(n)p.rect(106,sy,112*n/mx,10,cols[s]);p.text(240,sy+8.5,String(n),{size:9,bold:true,align:"right"});sy+=18});
+  // Tableau
+  const tx=268,tW=PW-36-tx;
+  let C,rows,ttl;
+  const nextOf=l=>l.filter(c=>c.dateLimite&&!CLOS.includes(c.statut)).map(c=>c.dateLimite).sort()[0]||"";
+  if(num){ttl="Avancement par lot";
+    const lots=[...new Set(all.map(c=>c.lot))].sort((x,z)=>{const i=DB.lots.indexOf(x),j=DB.lots.indexOf(z);return (i<0?999:i)-(j<0?999:j)});
+    C=[["Lot",.29,"left"],["Entreprises consultées",.11,"center"],["Offres reçues",.09,"center"],["Sans réponse",.09,"center"],["Déclinés",.09,"center"],["Prochaine échéance",.12,"center"],["Attribution",.21,"left"]];
+    rows=lots.map(l=>{const ls=all.filter(c=>c.lot===l&&c.st);const ret=ls.filter(c=>c.statut==="Retenu");const nx=nextOf(all.filter(c=>c.lot===l));const lt=ls.some(isLate);
+      return {cells:[l,ls.length,ls.filter(c=>RECU.includes(c.statut)).length,ls.filter(pending).length,ls.filter(c=>c.statut==="Décliné").length,fd(nx)||"–",ret.length?(noms?ret.map(c=>c.st).join(", "):"Attribué"):"En cours"],late:lt,done:ret.length>0}});
+  }else{ttl="Avancement par affaire";
+    C=[["N°",.07,"left"],["Affaire",.24,"left"],["Client",.16,"left"],["Entreprises consultées",.10,"center"],["Offres reçues",.08,"center"],["Taux de réponse",.08,"center"],["Sans réponse",.08,"center"],["Prochaine échéance",.12,"center"],["Délai moyen",.07,"center"]];
+    rows=DB.affaires.map(af=>{const s=statsAffaire(af.num);const lt=DB.consultations.some(c=>c.affaire===af.num&&isLate(c));
+      return {cells:[af.num,af.nom,af.client,s.consult,s.recu,s.taux===null?"–":Math.round(s.taux*100)+" %",s.sr,fd(s.next)||"–",s.delai===null?"–":f1(s.delai)+" j"],late:lt}});
+  }
+  const drawHead=()=>{p.text(tx,y,ttl,{size:11,bold:true,color:NAVY});y+=8;p.rect(tx,y,tW,26,NAVY);let cx=tx;C.forEach(([h,w,al])=>{const cw=w*tW;const ls=wrap2(h,8,cw-8,true);ls.forEach((ln,j)=>p.text(al==="center"?cx+cw/2:cx+6,y+(ls.length>1?11+j*9:16),ln,{size:8,bold:true,color:"#FFFFFF",align:al}));cx+=cw});y+=26};
+  drawHead();
+  if(!rows.length){p.text(tx+6,y+16,"Aucune consultation enregistrée.",{size:9.5,color:MUT});y+=24}
+  rows.forEach((r,i)=>{if(y>PH-60){header();drawHead()}
+    if(i%2)p.rect(tx,y,tW,19,"#F8F9FB");let cx=tx;
+    r.cells.forEach((v,k)=>{const [h,w,al]=C[k];const cw=w*tW;let col="#1B2430",b=false;
+      if(num&&k===6){col=r.done?"#1E6B3A":MUT;b=r.done}
+      if(((num&&k===5)||(!num&&k===7))&&r.late){col="#B42318";b=true}
+      p.text(al==="center"?cx+cw/2:cx+6,y+13,String(v??""),{size:9,color:col,bold:b||k===0,align:al,max:cw-8});cx+=cw});
+    p.line(tx,y+19,tx+tW,y+19);y+=19});
+  p.text(tx,y+14,"En rouge : échéance dépassée sans réponse d'au moins une entreprise.",{size:7.5,color:MUT});
+  pages.forEach((pp,i)=>{pp.line(36,PH-34,PW-36,PH-34);pp.text(36,PH-20,"Délai moyen de réponse : jours entre la consultation et la réception de l'offre. Document sans montants ni coordonnées d'entreprises.",{size:7.5,color:MUT,max:640});
+    pp.text(PW-36,PH-20,`Page ${i+1} / ${pages.length}`,{size:7.5,color:MUT,align:"right"})});
+  const bytes=buildPDF(pages);
+  const name=`Point-consultations-${num?num.replace(/[^\w-]+/g,"_")+"-":""}${todayISO()}.pdf`;
+  download(name,bytes,"application/pdf");closeModal();toast("PDF téléchargé");
+}
 
 render();
 </script>
