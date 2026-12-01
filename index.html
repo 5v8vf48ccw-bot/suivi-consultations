@@ -83,6 +83,7 @@ tr.row-late td{background:#fff7f6}
 .kpi.o{border-top-color:#c58a00}.kpi.o .v{color:#a06d00}
 .kpi.r{border-top-color:var(--red)}.kpi.r .v{color:var(--red)}
 .kpi.v2{border-top-color:var(--violet)}.kpi.v2 .v{color:var(--violet)}
+.tdash th{white-space:normal;line-height:1.25;vertical-align:bottom}.tdash th,.tdash td{padding-left:8px;padding-right:8px}
 .grid2{display:grid;grid-template-columns:minmax(280px,1fr) 2fr;gap:16px;margin-bottom:20px}
 .grid2>*{min-width:0}
 .card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--border);color:var(--navy)}
@@ -249,7 +250,8 @@ function statsAffaire(num){
   const sr=withSt.filter(pending).length;
   const next=cs.filter(c=>c.dateLimite&&!CLOS.includes(c.statut)).map(c=>c.dateLimite).sort()[0]||"";
   const ds=cs.map(delai).filter(d=>d!==null);
-  return {lots,consult:withSt.length,recu,taux:withSt.length?recu/withSt.length:null,dec,sr,next,delai:ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null};
+  const depot=withSt.filter(c=>c.dateDepot).length;
+  return {depot,lots,consult:withSt.length,recu,taux:withSt.length?recu/withSt.length:null,dec,sr,next,delai:ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null};
 }
 function relanceMessage(c){
   const a=aff(c.affaire)||{}; const s=st(c.st)||{}; const p=DB.params;
@@ -298,13 +300,19 @@ function dash(){
     </div></div>
     <div class="card"><h2>Avancement par affaire</h2>
       ${rows.length?`<div class="body" style="padding-bottom:4px"><div class="legend"><span><i style="background:#1e6b3a"></i>Offres reçues</span><span><i style="background:#d18a00"></i>Sans réponse</span><span><i style="background:#b0b7c3"></i>Déclinés</span></div></div>
-      <div style="overflow-x:auto"><table><thead><tr><th>N°</th><th>Affaire</th><th>Réponses</th><th class="c">Consultés</th><th class="c">Offres</th><th class="c">Taux</th><th class="c">Prochaine échéance</th><th class="c">Délai moyen</th></tr></thead><tbody>
+      <div style="overflow-x:auto"><table class="tdash"><thead><tr><th>N°</th><th>Affaire</th><th style="min-width:90px">Réponses</th><th class="c">Consultés</th><th class="c">Offres</th><th class="c">Taux</th><th class="c">Dossiers déposés</th><th class="c">Prochaine échéance</th><th class="c">Délai moyen</th></tr></thead><tbody>
       ${rows.map(({a,s})=>`<tr><td>${esc(a.num)}</td><td>${esc(a.nom)}</td><td><div class="stack" style="width:${Math.max(30,s.consult/amax*100)}%">${s.consult?`<i style="width:${s.recu/s.consult*100}%;background:#1e6b3a"></i><i style="width:${s.sr/s.consult*100}%;background:#d18a00"></i><i style="width:${s.dec/s.consult*100}%;background:#b0b7c3"></i>`:""}</div></td>
-        <td class="c">${s.consult}</td><td class="c">${s.recu}</td><td class="c">${s.taux===null?"—":Math.round(s.taux*100)+" %"}</td>
+        <td class="c">${s.consult}</td><td class="c">${s.recu}</td><td class="c">${s.taux===null?"—":Math.round(s.taux*100)+" %"}</td><td class="c">${s.consult?s.depot+" / "+s.consult:"—"}</td>
         <td class="c">${s.next?`<span class="${s.next<todayISO()?"late":days(s.next,todayISO())<=3?"soon":""}">${fd(s.next)}</span>`:"—"}</td><td class="c">${s.delai===null?"—":s.delai.toLocaleString("fr-FR",{maximumFractionDigits:1})+" j"}</td></tr>`).join("")}
       </tbody></table></div>`:`<div class="empty"><b>Aucune affaire</b>Créez une affaire pour commencer.</div>`}
     </div>
   </div>
+  ${(()=>{const dep=cs.filter(c=>c.dateDepot).sort((x,y)=>y.dateDepot.localeCompare(x.dateDepot));
+    return `<div class="card" style="margin-bottom:20px"><h2>Dépôts de dossiers <span class="muted" style="font-weight:500;font-size:12.5px">– ${dep.length} déposé(s) sur ${cs.length} consultation(s)</span></h2>
+    ${dep.length?`<div style="overflow-x:auto"><table><thead><tr><th class="c">Date de dépôt</th><th>N°</th><th>Affaire</th><th>Lot</th><th>Sous-traitant</th><th class="c">Statut</th></tr></thead><tbody>
+    ${dep.slice(0,10).map(c=>`<tr><td class="c"><b>${fd(c.dateDepot)}</b></td><td>${esc(c.affaire)}</td><td>${esc((aff(c.affaire)||{}).nom||"")}</td><td>${esc(c.lot)}</td><td><b>${esc(c.st)}</b></td><td class="c">${pillSt(c.statut)}</td></tr>`).join("")}
+    </tbody></table></div>${dep.length>10?`<p class="note" style="margin:8px 16px">Les 10 dépôts les plus récents sont affichés. La liste complète est dans Suivi consultations.</p>`:""}`
+    :`<div class="empty"><b>Aucun dossier déposé</b>Renseignez la date de dépôt dans la fiche de chaque consultation.</div>`}</div>`})()}
   <p class="note">Délai moyen de réponse : jours entre la date de consultation et la date de réception de l'offre, sur les lignes où les deux dates sont renseignées.</p>
   ${storageOK?"":`<div class="warn">Ce navigateur bloque l'enregistrement local : exportez une sauvegarde depuis Paramètres avant de fermer la page.</div>`}`;
 }
@@ -418,11 +426,11 @@ function retards(){
     <span class="counter" style="color:var(--red)">En retard <b>${nl}</b></span><span class="counter" style="color:#a06d00">Sans réponse (dans les délais) <b>${cs.length-nl}</b></span></div>
   ${!(DB.params.signataire||DB.params.societe)&&cs.length?`<div class="warn">Signature des relances non renseignée : complétez-la dans Paramètres.</div>`:""}
   ${!cs.length?`<div class="card empty"><b>Aucune consultation en attente</b>Toutes les réponses sont arrivées.</div>`:
-  `<div class="table-wrap"><table><thead><tr><th>Situation</th><th>N°</th><th>Affaire</th><th>Lot</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">Dernière relance</th><th class="c">Statut</th><th>Relance</th></tr></thead><tbody>
+  `<div class="table-wrap"><table><thead><tr><th>Situation</th><th>N°</th><th>Affaire</th><th>Lot</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">Dernière relance</th><th class="c">Dépôt du dossier</th><th class="c">Statut</th><th>Relance</th></tr></thead><tbody>
   ${cs.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st);const late=isLate(c);const j=c.dateLimite?days(c.dateLimite,t):null;
     return `<tr class="${late?"row-late":""}"><td><b style="color:${late?"var(--red)":"#a06d00"}">${late?"En retard":"Sans réponse"}</b></td><td>${esc(c.affaire)}</td><td>${esc(a.nom||"")}</td><td>${esc(c.lot)}</td><td><b>${esc(c.st)}</b></td>
     <td>${s?esc(s.interlocuteur):`<span class="miss">Absent de l'annuaire</span>`}</td><td>${esc(s?.tel)}</td><td>${esc(s?.email)}</td><td class="c">${fd(c.dateConsult)}</td><td class="c">${fd(c.dateLimite)}</td>
-    <td class="c">${j===null?"":`<span class="${j<0?"late":j<=3?"soon":""}">${j}</span>`}</td><td class="c">${fd(lastRelance(c))}</td><td class="c">${pillSt(c.statut)}</td>
+    <td class="c">${j===null?"":`<span class="${j<0?"late":j<=3?"soon":""}">${j}</span>`}</td><td class="c">${fd(lastRelance(c))}</td><td class="c">${c.dateDepot?fd(c.dateDepot):`<span class="muted">Non déposé</span>`}</td><td class="c">${pillSt(c.statut)}</td>
     <td><button class="btn sm" onclick="showRelance('${c.id}')">Relancer</button> <button class="btn sm ghost" title="Enregistrer une relance aujourd'hui" onclick="markRelance('${c.id}')">Relancé aujourd'hui</button></td></tr>`}).join("")}
   </tbody></table></div>`}`;
 }
