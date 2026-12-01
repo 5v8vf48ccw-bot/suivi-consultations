@@ -109,6 +109,15 @@ tr.row-late td{background:#fff7f6}
 .field label{font-size:12px;font-weight:600;color:#344054}
 .field input,.field select,.field textarea{width:100%}
 .hint{font-size:11.5px;color:var(--muted)}
+.docs-list{grid-column:1/-1;display:grid;gap:6px}
+.doc-row{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12.5px}
+.doc-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--navy)}
+.doc-row .mt{color:var(--muted);white-space:nowrap}
+.dropzone{grid-column:1/-1;border:2px dashed var(--border);border-radius:8px;padding:16px;text-align:center;color:var(--muted);cursor:pointer;font-size:13px}
+.dropzone.over{border-color:var(--navy);background:var(--blue-bg);color:var(--navy)}
+.docbtn{all:unset;cursor:pointer;font-size:12px;padding:2px 7px;border-radius:10px;border:1px solid var(--border);white-space:nowrap;color:var(--muted)}
+.docbtn.has{background:var(--blue-bg);border-color:transparent;color:var(--navy);font-weight:600}
+.docbtn:hover{border-color:var(--navy);color:var(--navy)}
 .coord{grid-column:1/-1;background:var(--surface-2);border:1px dashed var(--border);border-radius:6px;padding:8px 10px;font-size:12.5px}
 .msg{white-space:pre-wrap;font-size:13px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:12px;max-height:340px;overflow:auto}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:9px 16px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
@@ -161,6 +170,53 @@ function blank(){return {affaires:[],annuaire:[],consultations:[],lots:[...LOTS_
 let DB = blank();
 try{const s=localStorage.getItem(KEY); if(s) DB=Object.assign(blank(),JSON.parse(s));}catch(e){storageOK=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){storageOK=false}}
+/* ---------- Fichiers d'offres (IndexedDB) ---------- */
+const FDB_NAME="suivi-consultations-fichiers";let _fdb=null;
+function fdb(){if(_fdb)return _fdb;_fdb=new Promise((res,rej)=>{if(!window.indexedDB){rej(new Error("indisponible"));return}
+  const r=indexedDB.open(FDB_NAME,1);r.onupgradeneeded=()=>r.result.createObjectStore("files",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+  _fdb.catch(()=>{_fdb=null});return _fdb}
+async function ftx(mode,fn){const d=await fdb();return new Promise((res,rej)=>{const t=d.transaction("files",mode);const st=t.objectStore("files");let out;const r=fn(st);if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error("annulé"))})}
+const fPut=rec=>ftx("readwrite",st=>st.put(rec));
+const fGet=id=>ftx("readonly",st=>st.get(id));
+const fDel=ids=>ftx("readwrite",st=>{ids.forEach(i=>st.delete(i))});
+const fAll=()=>ftx("readonly",st=>st.getAll());
+const fClear=()=>ftx("readwrite",st=>st.clear());
+const fsize=n=>n<1024?n+" o":n<1048576?Math.round(n/1024)+" Ko":(n/1048576).toLocaleString("fr-FR",{maximumFractionDigits:1})+" Mo";
+const docsOf=c=>c&&Array.isArray(c.docs)?c.docs:[];
+async function addFiles(c,files){const list=[...files];if(!list.length)return 0;let ok=0;
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  for(const f of list){const id=uid();try{await fPut({id,cid:c.id,name:f.name,type:f.type||"application/octet-stream",size:f.size,added:todayISO(),blob:f});
+      c.docs=docsOf(c).concat([{id,name:f.name,type:f.type||"",size:f.size,added:todayISO()}]);ok++}
+    catch(e){toast("Impossible d'enregistrer "+f.name+" (espace insuffisant ou stockage bloqué)")}}
+  save();return ok}
+async function openDoc(fid,dl){try{const r=await fGet(fid);if(!r){toast("Fichier introuvable sur ce poste. Importez la sauvegarde complète.");return}
+  const u=URL.createObjectURL(r.blob);
+  if(dl||!/^(application\/pdf|image\/|text\/plain)/.test(r.type)){const a=document.createElement("a");a.href=u;a.download=r.name;document.body.appendChild(a);a.click();a.remove()}
+  else{const w=window.open(u,"_blank");if(!w){const a=document.createElement("a");a.href=u;a.download=r.name;document.body.appendChild(a);a.click();a.remove()}}
+  setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(e){toast("Lecture du fichier impossible")}}
+async function removeConsultFiles(cs){const ids=cs.flatMap(c=>docsOf(c).map(d=>d.id));if(ids.length)try{await fDel(ids)}catch(e){}}
+function docBtn(c){const n=docsOf(c).length;return `<button class="docbtn ${n?"has":""}" title="${n?"Voir les fichiers de l'offre":"Joindre l'offre"}" onclick="docsDialog('${c.id}')">${n?n+" fichier"+(n>1?"s":""):"+ Joindre"}</button>`}
+function docsDialog(cid){const c=DB.consultations.find(x=>x.id===cid);if(!c)return;const a=aff(c.affaire)||{};const ds=docsOf(c);
+  modal(`Offre de ${esc(c.st)}`,`<div class="coord"><b>${esc(c.affaire)} – ${esc(a.nom||"")}</b> · ${esc(c.lot)}${c.montant?` · offre ${eur(c.montant)} HT`:""}${c.dateReception?` · reçue le ${fd(c.dateReception)}`:""}</div>
+    <div class="docs-list">${ds.length?ds.map(d=>`<div class="doc-row"><span class="nm" title="${esc(d.name)}">${esc(d.name)}</span><span class="mt">${fsize(d.size)} · ajouté le ${fd(d.added)}</span>
+      <button class="btn sm ghost" onclick="openDoc('${d.id}')">Ouvrir</button><button class="btn sm ghost" onclick="openDoc('${d.id}',true)">Télécharger</button><button class="icon-btn" title="Supprimer ce fichier" onclick="delDoc('${cid}','${d.id}')">🗑</button></div>`).join(""):`<p class="muted" style="margin:0">Aucun fichier joint pour cette offre.</p>`}</div>
+    <label class="dropzone" id="dz">Glissez ici l'offre, le devis ou la DPGF chiffrée, ou cliquez pour choisir des fichiers<input type="file" multiple style="display:none" onchange="dropFiles('${cid}',this.files)"></label>
+    <p class="note full" style="margin:0">Les fichiers sont enregistrés sur ce poste, dans le navigateur. Pour les conserver ou les transférer, utilisez « Exporter avec les fichiers d'offres » dans Paramètres.</p>`,
+  null,`<button class="btn" onclick="closeModal()">Fermer</button>`);
+  const dz=document.getElementById("dz");["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("over")}));
+  ["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("over")}));
+  dz.addEventListener("drop",e=>dropFiles(cid,e.dataTransfer.files))}
+async function dropFiles(cid,files){const c=DB.consultations.find(x=>x.id===cid);const n=await addFiles(c,files);if(n){toast(n+" fichier(s) enregistré(s)");render();docsDialog(cid)}}
+function delDoc(cid,fid){const c=DB.consultations.find(x=>x.id===cid);const d=docsOf(c).find(x=>x.id===fid);
+  confirmBox(`Supprimer le fichier « ${esc(d.name)} » ?`,async()=>{try{await fDel([fid])}catch(e){}c.docs=docsOf(c).filter(x=>x.id!==fid);save();render();toast("Fichier supprimé");docsDialog(cid)})}
+const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]||"");r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+function b64ToBlob(b64,type){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type})}
+async function exportFull(){toast("Préparation de la sauvegarde…");try{const all=await fAll();const known=new Set(DB.consultations.flatMap(c=>docsOf(c).map(d=>d.id)));
+  const files=[];for(const r of all){if(!known.has(r.id))continue;files.push({id:r.id,cid:r.cid,name:r.name,type:r.type,size:r.size,added:r.added,data:await blobToB64(r.blob)})}
+  download(`suivi-consultations-complet-${todayISO()}.json`,JSON.stringify({...DB,_fichiers:files}),"application/json");toast(`Sauvegarde exportée avec ${files.length} fichier(s)`)}
+  catch(e){toast("Export des fichiers impossible")}}
+async function storageInfo(){const el=document.getElementById("stinfo");if(!el)return;const n=DB.consultations.reduce((t,c)=>t+docsOf(c).length,0),sz=DB.consultations.reduce((t,c)=>t+docsOf(c).reduce((u,d)=>u+(d.size||0),0),0);
+  let txt=`${n} fichier(s) d'offres · ${fsize(sz)}`;try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();if(e.quota)txt+=` · espace disponible estimé : ${fsize(Math.max(0,e.quota-(e.usage||0)))}`}}catch(e){}el.textContent=txt}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
 
 /* ---------- Utilitaires ---------- */
@@ -280,7 +336,7 @@ function editAffaire(id){
     save();render();toast("Affaire enregistrée")});
 }
 function delAffaire(id){const a=DB.affaires.find(x=>x.id===id);const n=DB.consultations.filter(c=>c.affaire===a.num).length;
-  confirmBox(`Supprimer l'affaire ${esc(a.num)} – ${esc(a.nom)} ?`+(n?` Ses ${n} consultation(s) seront aussi supprimées.`:""),()=>{DB.affaires=DB.affaires.filter(x=>x.id!==id);DB.consultations=DB.consultations.filter(c=>c.affaire!==a.num);save();render()})}
+  confirmBox(`Supprimer l'affaire ${esc(a.num)} – ${esc(a.nom)} ?`+(n?` Ses ${n} consultation(s) seront aussi supprimées.`:""),()=>{removeConsultFiles(DB.consultations.filter(c=>c.affaire===a.num));DB.affaires=DB.affaires.filter(x=>x.id!==id);DB.consultations=DB.consultations.filter(c=>c.affaire!==a.num);save();render()})}
 
 /* ---------- Suivi ---------- */
 function suivi(){
@@ -298,14 +354,14 @@ function suivi(){
     <span class="muted">${cs.length} ligne(s)</span></div>
   ${!DB.affaires.length?`<div class="card empty"><b>Commencez par créer une affaire</b>Les consultations se rattachent à une affaire.<br><br><button class="btn" onclick="current='affaires';render();editAffaire()">+ Nouvelle affaire</button></div>`:
   !cs.length?`<div class="card empty"><b>Aucune consultation</b>${DB.consultations.length?"Aucun résultat pour ces filtres.":"Ajoutez votre première consultation."}</div>`:
-  `<div class="table-wrap"><table><thead><tr><th>N°</th><th>Affaire</th><th>Client</th><th>Lot</th><th class="num">Estimation</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th>Adresse</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">1re relance</th><th class="c">2e relance</th><th class="c">3e relance</th><th class="c">Réception</th><th class="c">Statut</th><th class="num">Offre (€ HT)</th><th class="c">Écart / estim.</th><th>Observations</th><th></th></tr></thead><tbody>
+  `<div class="table-wrap"><table><thead><tr><th>N°</th><th>Affaire</th><th>Client</th><th>Lot</th><th class="num">Estimation</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th>Adresse</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">1re relance</th><th class="c">2e relance</th><th class="c">3e relance</th><th class="c">Réception</th><th class="c">Statut</th><th class="num">Offre (€ HT)</th><th class="c">Fichiers offre</th><th class="c">Écart / estim.</th><th>Observations</th><th></th></tr></thead><tbody>
   ${cs.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st);const j=(c.dateLimite&&!CLOS.includes(c.statut))?days(c.dateLimite,t):null;
     const ec=(c.montant&&c.estimation)?c.montant/c.estimation-1:null;
     return `<tr><td>${esc(c.affaire)}</td><td>${esc(a.nom||"")}</td><td>${esc(a.client||"")}</td><td>${esc(c.lot)}</td><td class="num">${eur(c.estimation)}</td><td><b>${esc(c.st)}</b></td>
     <td>${c.st?(s?esc(s.interlocuteur):`<span class="miss">Absent de l'annuaire</span>`):""}</td><td>${esc(s?.tel)}</td><td>${s?.email?`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:""}</td><td>${esc(s?.adresse)}</td>
     <td class="c">${fd(c.dateConsult)}</td><td class="c">${fd(c.dateLimite)}</td><td class="c">${j===null?"":`<span class="${j<0?"late":j<=3?"soon":""}">${j}</span>`}</td>
     <td class="c">${fd(c.relance1)}</td><td class="c">${fd(c.relance2)}</td><td class="c">${fd(c.relance3)}</td><td class="c">${fd(c.dateReception)}</td>
-    <td class="c">${pillSt(c.statut)}</td><td class="num">${eur(c.montant)}</td><td class="c ${ec!==null&&Math.abs(ec)>.15?"over":""}">${ec===null?"":pct(ec,true)}</td><td class="wrap">${esc(c.obs)}</td>
+    <td class="c">${pillSt(c.statut)}</td><td class="num">${eur(c.montant)}</td><td class="c">${c.st?docBtn(c):""}</td><td class="c ${ec!==null&&Math.abs(ec)>.15?"over":""}">${ec===null?"":pct(ec,true)}</td><td class="wrap">${esc(c.obs)}</td>
     <td><button class="icon-btn" title="Modifier" onclick="editConsult('${c.id}')">✎</button><button class="icon-btn" title="Dupliquer pour un autre sous-traitant" onclick="editConsult('${c.id}',true)">⧉</button><button class="icon-btn" title="Supprimer" onclick="delConsult('${c.id}')">🗑</button></td></tr>`}).join("")}
   </tbody></table></div>`}`;
 }
@@ -313,7 +369,7 @@ function editConsult(id,dup){
   if(!DB.affaires.length){toast("Créez d'abord une affaire");return}
   const src=DB.consultations.find(x=>x.id===id);
   let c=src?{...src}:{affaire:UI.suiviAff||"",lot:"",estimation:"",st:"",dateConsult:todayISO(),dateLimite:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""};
-  if(dup)Object.assign(c,{st:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""});
+  if(dup)Object.assign(c,{docs:[],st:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""});
   const editing=src&&!dup;
   modal(editing?"Modifier la consultation":(dup?"Dupliquer pour un autre sous-traitant":"Nouvelle consultation"),`
     <div class="field"><label>Affaire *</label><select id="f_affaire">${affOpts(c.affaire,"Choisir…")}</select></div>
@@ -329,14 +385,19 @@ function editConsult(id,dup){
     <div class="field"><label>Date de réception de l'offre</label><input type="date" id="f_dateReception" value="${esc(c.dateReception)}"></div>
     <div class="field"><label>Statut</label><select id="f_statut">${opts(STATUTS,c.statut,"—")}</select></div>
     <div class="field"><label>Montant de l'offre (€ HT)</label><input id="f_montant" inputmode="decimal" value="${esc(c.montant)}"></div>
-    <div class="field full"><label>Observations</label><textarea id="f_obs" rows="2">${esc(c.obs)}</textarea></div>`,
+    <div class="field full"><label>Observations</label><textarea id="f_obs" rows="2">${esc(c.obs)}</textarea></div>
+    <div class="field full"><label>Fichiers de l'offre (PDF, devis, DPGF…)${editing&&docsOf(src).length?` – déjà joints : ${docsOf(src).length}`:""}</label><input type="file" id="f_files" multiple></div>`,
   ()=>{const v=k=>document.getElementById("f_"+k).value.trim();
     if(!v("affaire")||!v("lot")||!v("st")){toast("Affaire, lot et sous-traitant obligatoires");return false}
     const o={affaire:v("affaire"),lot:v("lot"),st:v("st"),estimation:num(v("estimation")),dateConsult:v("dateConsult"),dateLimite:v("dateLimite"),relance1:v("relance1"),relance2:v("relance2"),relance3:v("relance3"),dateReception:v("dateReception"),statut:v("statut"),montant:num(v("montant")),obs:v("obs")};
     if(o.montant!==""&&o.statut&&!CLOS.includes(o.statut))o.statut="Offre reçue";
     if(o.montant!==""&&!o.dateReception)o.dateReception=todayISO();
-    if(editing)Object.assign(src,o);else DB.consultations.push({id:uid(),...o});
-    save();render();toast("Consultation enregistrée")});
+    const fl=document.getElementById("f_files").files;
+    if(fl.length&&o.statut&&!CLOS.includes(o.statut)){o.statut="Offre reçue"}
+    if(fl.length&&!o.dateReception&&(o.statut==="Offre reçue"))o.dateReception=todayISO();
+    let tgt;if(editing){Object.assign(src,o);tgt=src}else{tgt={id:uid(),...o,docs:[]};DB.consultations.push(tgt)}
+    save();render();
+    if(fl.length){const files=[...fl];addFiles(tgt,files).then(n=>{render();toast(`Consultation enregistrée avec ${n} fichier(s)`)})}else toast("Consultation enregistrée")});
   const upd=()=>{const s=st(document.getElementById("f_st").value);const el=document.getElementById("coord");
     el.innerHTML=!document.getElementById("f_st").value?`<span class="muted">Choisissez un sous-traitant de l'annuaire pour afficher ses coordonnées.</span>`:
       s?`<b>${esc(s.interlocuteur||"Interlocuteur non renseigné")}</b> · ${esc(s.tel||"tél. ?")} · ${esc(s.email||"e-mail ?")}${s.adresse?" · "+esc(s.adresse):""}`:
@@ -344,7 +405,7 @@ function editConsult(id,dup){
   document.getElementById("f_st").addEventListener("input",upd);upd();
 }
 function quickAddST(){const n=document.getElementById("f_st").value.trim();if(!n)return;if(!st(n))DB.annuaire.push({id:uid(),raison:n,corps:"",interlocuteur:"",tel:"",email:"",adresse:"",siret:"",obs:""});save();toast("Ajouté à l'annuaire : complétez ses coordonnées dans l'onglet Annuaire");document.getElementById("f_st").dispatchEvent(new Event("input"))}
-function delConsult(id){const c=DB.consultations.find(x=>x.id===id);confirmBox(`Supprimer la consultation de ${esc(c.st)} (${esc(c.lot)}) ?`,()=>{DB.consultations=DB.consultations.filter(x=>x.id!==id);save();render()})}
+function delConsult(id){const c=DB.consultations.find(x=>x.id===id);confirmBox(`Supprimer la consultation de ${esc(c.st)} (${esc(c.lot)}) ?`,()=>{removeConsultFiles([c]);DB.consultations=DB.consultations.filter(x=>x.id!==id);save();render()})}
 
 /* ---------- Retards ---------- */
 function retards(){
@@ -392,7 +453,7 @@ function comparatif(){
     const off=ls.filter(c=>Number(c.montant)>0).sort((x,y)=>x.montant-y.montant);const ret=ls.find(c=>c.statut==="Retenu");
     if(off.length&&est){tE+=est}if(off.length)tM+=off[0].montant;
     const e1=(off[0]&&est)?off[0].montant/est-1:null, e2=off[1]?off[1].montant/off[0].montant-1:null;
-    const o=i=>off[i]?`<td>${i===0?`<span class="best" style="padding:1px 6px;border-radius:4px">${esc(off[i].st)}</span>`:esc(off[i].st)}</td><td class="num ${i===0?"best":""}">${eur(off[i].montant)}</td>`:`<td class="muted">—</td><td></td>`;
+    const o=i=>off[i]?`<td>${i===0?`<span class="best" style="padding:1px 6px;border-radius:4px">${esc(off[i].st)}</span>`:esc(off[i].st)}${docsOf(off[i]).length?" "+docBtn(off[i]):""}</td><td class="num ${i===0?"best":""}">${eur(off[i].montant)}</td>`:`<td class="muted">—</td><td></td>`;
     return `<tr><td><b>${esc(l)}</b></td><td class="num">${eur(est)}</td><td class="c">${ls.filter(c=>c.st).length}</td><td class="c">${off.length}</td>${o(0)}${o(1)}${o(2)}<td class="num">${off.length?eur(off[off.length-1].montant):""}</td>
     <td class="c ${e1!==null&&Math.abs(e1)>.15?"over":""}">${pct(e1,true)}</td><td class="c">${pct(e2,true)}</td><td>${ret?`<span class="pill st-Retenu">${esc(ret.st)}</span>`:""}</td></tr>`});
   const eT=(tE&&tM)?tM/tE-1:null;
@@ -437,19 +498,24 @@ function params(){
   <div class="card"><h2>Lots</h2><div class="body"><div class="lotlist" id="lotlist">${DB.lots.map((l,i)=>`<div><input value="${esc(l)}" onchange="renameLot(${i},this.value)"><button class="icon-btn" title="Supprimer" onclick="DB.lots.splice(${i},1);save();params()">🗑</button></div>`).join("")}</div>
     <div style="display:flex;gap:6px;margin-top:10px"><input id="newlot" placeholder="Nouveau lot (ex. 23 - Photovoltaïque)" style="flex:1"><button class="btn" onclick="const v=document.getElementById('newlot').value.trim();if(v&&!DB.lots.includes(v)){DB.lots.push(v);save();params()}">Ajouter</button></div></div></div>
   <div class="card"><h2>Sauvegarde</h2><div class="body" style="display:grid;gap:10px">
-    <p class="note" style="margin:0">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde pour les conserver ou les transférer vers un autre poste.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="exportJSON()">Exporter la sauvegarde (.json)</button>
+    <p class="note" style="margin:0">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde pour les conserver ou les transférer vers un autre poste. La sauvegarde « avec les fichiers d'offres » contient aussi les PDF et devis joints.</p>
+    <p class="note" style="margin:0" id="stinfo"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="exportFull()">Exporter avec les fichiers d'offres</button><button class="btn ghost" onclick="exportJSON()">Exporter les données seules (.json)</button>
     <label class="btn ghost">Importer une sauvegarde<input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(this.files[0])"></label>
     <button class="btn ghost" onclick="exportCSV()">Exporter le suivi (CSV pour Excel)</button></div>
-    <div style="border-top:1px solid var(--border);padding-top:10px"><button class="btn danger" onclick="confirmBox('Effacer toutes les données (affaires, annuaire, consultations) ? Exportez une sauvegarde avant.',()=>{DB=blank();save();render();toast('Données effacées')})">Tout effacer</button></div>
+    <div style="border-top:1px solid var(--border);padding-top:10px"><button class="btn danger" onclick="confirmBox('Effacer toutes les données (affaires, annuaire, consultations, fichiers d’offres) ? Exportez une sauvegarde avant.',()=>{DB=blank();save();fClear().catch(()=>{});render();toast('Données effacées')})">Tout effacer</button></div>
     <p class="note" style="margin:0">${DB.affaires.length} affaire(s) · ${DB.consultations.length} consultation(s) · ${DB.annuaire.length} sous-traitant(s)</p>
   </div></div></div>`;
+  storageInfo();
 }
 function renameLot(i,v){v=v.trim();if(!v)return;const old=DB.lots[i];DB.lots[i]=v;DB.consultations.forEach(c=>{if(c.lot===old)c.lot=v});save();toast("Lot renommé")}
 function download(name,content,type){const b=new Blob([content],{type});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function exportJSON(){download(`suivi-consultations-${todayISO()}.json`,JSON.stringify(DB,null,1),"application/json");toast("Sauvegarde exportée")}
 function importJSON(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.affaires||!d.consultations)throw 0;
-  confirmBox("Remplacer les données actuelles par celles de la sauvegarde ?",()=>{DB=Object.assign(blank(),d);save();render();toast("Sauvegarde importée")})}catch(e){toast("Fichier de sauvegarde invalide")}};r.readAsText(f)}
+  const fx=Array.isArray(d._fichiers)?d._fichiers:null;delete d._fichiers;
+  confirmBox("Remplacer les données actuelles par celles de la sauvegarde ?"+(fx?` Elle contient ${fx.length} fichier(s) d'offres.`:""),async()=>{
+    if(fx){try{await fClear();for(const x of fx)await fPut({id:x.id,cid:x.cid,name:x.name,type:x.type,size:x.size,added:x.added,blob:b64ToBlob(x.data,x.type)})}catch(e){toast("Certains fichiers n'ont pas pu être restaurés")}}
+    DB=Object.assign(blank(),d);save();render();toast("Sauvegarde importée"+(fx?` avec ${fx.length} fichier(s)`:""))})}catch(e){toast("Fichier de sauvegarde invalide")}};r.readAsText(f)}
 function exportCSV(){
   const H=["N° affaire","Nom de l'affaire","Client","Lot","Montant estimé (€ HT)","Sous-traitant","Interlocuteur","Téléphone","E-mail","Adresse","Date de consultation","Date limite de remise","1re relance","2e relance","3e relance","Date de réception","Statut","Montant offre (€ HT)","Observations"];
   const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
