@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi des consultations de sous-traitants</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='8' width='44' height='52' rx='6' fill='%231F3864'/%3E%3Crect x='22' y='3' width='20' height='11' rx='3' fill='%23C9A227'/%3E%3Cpath d='M19 27l4 4 7-8' stroke='%23fff' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19 44l4 4 7-8' stroke='%23fff' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='34' y='25' width='13' height='4' rx='2' fill='%23fff'/%3E%3Crect x='34' y='42' width='13' height='4' rx='2' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#f4f6f9; --surface:#fff; --surface-2:#f8f9fb; --border:#dfe3ea; --text:#1b2430; --muted:#667085;
+  --navy:#1F3864; --navy-2:#2c4b80; --accent:#C9A227;
+  --red:#b42318; --red-bg:#fdecea; --orange:#b54708; --orange-bg:#fff4e0; --green:#1e6b3a; --green-bg:#e6f4ea;
+  --blue-bg:#e8eef9; --grey-bg:#eef0f3; --violet:#6b2fa0;
+  --radius:8px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;font-size:14px;color:var(--text);background:var(--bg);font-variant-numeric:tabular-nums lining-nums}
+.app{display:grid;grid-template-columns:232px 1fr;height:100dvh}
+aside{background:var(--navy);color:#fff;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
+.brand{display:flex;gap:10px;align-items:center;padding:18px 16px 14px;border-bottom:1px solid rgba(255,255,255,.12)}
+.brand svg{width:30px;height:30px;flex:none}
+.brand b{font-size:14px;line-height:1.2}
+.brand span{display:block;font-size:11px;opacity:.7;font-weight:400}
+nav{padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+nav button{all:unset;cursor:pointer;padding:9px 12px;border-radius:6px;font-size:13.5px;color:rgba(255,255,255,.85);display:flex;justify-content:space-between;align-items:center}
+nav button:hover{background:rgba(255,255,255,.08);color:#fff}
+nav button.active{background:#fff;color:var(--navy);font-weight:600}
+nav .badge{background:var(--red);color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;font-weight:600}
+nav button.active .badge{background:var(--red)}
+.side-foot{margin-top:auto;padding:12px 16px;font-size:11px;opacity:.65;line-height:1.4}
+main{overflow-y:auto;overscroll-behavior:contain;min-width:0}
+.head{position:sticky;top:0;z-index:5;background:var(--bg);padding:18px 28px 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.head h1{font-size:20px;margin:0;color:var(--navy);flex:1;min-width:200px}
+.head .sub{width:100%;color:var(--muted);font-size:12.5px;margin-top:-4px}
+.content{padding:20px 28px 40px}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:6px;font-size:13px;font-weight:600;background:var(--navy);color:#fff;white-space:nowrap}
+.btn:hover{background:var(--navy-2)}
+.btn.ghost{background:var(--surface);color:var(--navy);border:1px solid var(--border)}
+.btn.ghost:hover{background:var(--surface-2)}
+.btn.danger{background:var(--red)}
+.btn.sm{padding:4px 9px;font-size:12px}
+.btn:focus-visible,nav button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.icon-btn{all:unset;cursor:pointer;padding:3px 6px;border-radius:4px;color:var(--muted);font-size:13px}
+.icon-btn:hover{background:var(--grey-bg);color:var(--navy)}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.toolbar label{font-size:12.5px;color:var(--muted);font-weight:600}
+select,input,textarea{font:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text)}
+select:focus,input:focus,textarea:focus{outline:2px solid #b9c7e6;border-color:var(--navy-2)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.table-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:12.8px}
+th{background:var(--navy);color:#fff;font-weight:600;text-align:left;padding:8px 9px;white-space:nowrap;position:sticky;top:0;font-size:12px}
+td{padding:6px 9px;border-top:1px solid var(--border);vertical-align:middle;white-space:nowrap}
+tbody tr:hover td{background:#f6f8fc}
+td.num,th.num{text-align:right}
+td.c,th.c{text-align:center}
+td.wrap{white-space:normal;min-width:180px;max-width:320px}
+td.calc{color:#344054}
+.muted{color:var(--muted)}
+.miss{color:var(--red);font-style:italic}
+.empty{padding:34px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--text);margin-bottom:4px;font-size:14px}
+.pill{display:inline-block;padding:2px 9px;border-radius:10px;font-size:11.5px;font-weight:600;background:var(--grey-bg);color:#475467}
+.st-Consulté{background:var(--blue-bg);color:var(--navy)}
+.st-Relancé{background:var(--orange-bg);color:var(--orange)}
+.st-Offre{background:#e0f0ff;color:#175cd3}
+.st-Retenu{background:var(--green-bg);color:var(--green)}
+.st-Décliné,.st-Non{background:var(--grey-bg);color:#667085}
+.late{background:var(--red-bg);color:var(--red);font-weight:700;border-radius:4px;padding:1px 6px}
+.soon{background:var(--orange-bg);color:var(--orange);font-weight:700;border-radius:4px;padding:1px 6px}
+.over{color:var(--red);font-weight:700}
+.best{background:var(--green-bg);color:var(--green);font-weight:700}
+tr.row-late td{background:#fff7f6}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.kpi{padding:14px 16px;border-top:4px solid var(--navy)}
+.kpi .l{font-size:12px;color:var(--muted);font-weight:600}
+.kpi .v{font-size:28px;font-weight:700;margin-top:4px;color:var(--navy)}
+.kpi.g{border-top-color:var(--green)}.kpi.g .v{color:var(--green)}
+.kpi.o{border-top-color:#c58a00}.kpi.o .v{color:#a06d00}
+.kpi.r{border-top-color:var(--red)}.kpi.r .v{color:var(--red)}
+.kpi.v2{border-top-color:var(--violet)}.kpi.v2 .v{color:var(--violet)}
+.grid2{display:grid;grid-template-columns:minmax(280px,1fr) 2fr;gap:16px;margin-bottom:20px}
+.grid2>*{min-width:0}
+.card h2{font-size:14px;margin:0;padding:12px 16px;border-bottom:1px solid var(--border);color:var(--navy)}
+.card .body{padding:14px 16px}
+.barrow{display:grid;grid-template-columns:110px 1fr 34px;gap:8px;align-items:center;margin:7px 0;font-size:12.5px}
+.bar{height:12px;background:var(--grey-bg);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.stack{display:flex;height:14px;border-radius:4px;overflow:hidden;background:var(--grey-bg);min-width:160px}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0}
+.counter{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600;padding:5px 10px;border-radius:6px;background:var(--surface);border:1px solid var(--border)}
+.counter b{font-size:16px}
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(16,24,40,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow-y:auto;padding:40px 16px}
+.overlay.open{display:flex}
+.modal{background:#fff;border-radius:10px;width:min(760px,100%);box-shadow:0 20px 40px rgba(16,24,40,.25)}
+.modal header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal header h3{margin:0;font-size:16px;color:var(--navy)}
+.modal .mbody{padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+.modal .mbody .full{grid-column:1/-1}
+.modal footer{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;font-weight:600;color:#344054}
+.field input,.field select,.field textarea{width:100%}
+.hint{font-size:11.5px;color:var(--muted)}
+.coord{grid-column:1/-1;background:var(--surface-2);border:1px dashed var(--border);border-radius:6px;padding:8px 10px;font-size:12.5px}
+.msg{white-space:pre-wrap;font-size:13px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:12px;max-height:340px;overflow:auto}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:9px 16px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:60}
+.toast.show{opacity:1}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.lotlist{display:flex;flex-direction:column;gap:4px;max-height:420px;overflow:auto}
+.lotlist div{display:flex;gap:6px}
+.lotlist input{flex:1}
+.warn{background:var(--orange-bg);color:var(--orange);border-radius:6px;padding:8px 12px;font-size:12.5px;margin-bottom:12px}
+@media (max-width:860px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  aside{flex-direction:row;overflow-x:auto}
+  .brand{border:0;padding:10px}
+  .brand div{display:none}
+  nav{flex-direction:row;padding:8px}
+  nav button{white-space:nowrap}
+  .side-foot{display:none}
+  .grid2{grid-template-columns:1fr}
+  .content,.head{padding-left:14px;padding-right:14px}
+  .modal .mbody{grid-template-columns:1fr}
+}
+@media print{aside,.head .btn,.toolbar .btn,.icon-btn{display:none}.app{display:block}main{overflow:visible}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="8" width="44" height="52" rx="6" fill="#fff"/><rect x="22" y="3" width="20" height="11" rx="3" fill="#C9A227"/><path d="M19 27l4 4 7-8M19 44l4 4 7-8" stroke="#1F3864" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="34" y="25" width="13" height="4" rx="2" fill="#1F3864"/><rect x="34" y="42" width="13" height="4" rx="2" fill="#1F3864"/></svg>
+      <div><b>Suivi des consultations<span>Sous-traitants par affaire</span></b></div>
+    </div>
+    <nav id="nav"></nav>
+    <div class="side-foot">Données enregistrées dans ce navigateur. Pensez à sauvegarder (Paramètres).</div>
+  </aside>
+  <main>
+    <div class="head" id="head"></div>
+    <div class="content" id="view"></div>
+  </main>
+</div>
+<div class="overlay" id="overlay"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- Données ---------- */
+const KEY = "suivi-consultations-st-v1";
+const STATUTS = ["À consulter","Consulté","Relancé","Offre reçue","Décliné","Retenu","Non retenu"];
+const LOTS_DEF = ["01 - Installation de chantier","02 - Démolition / Curage","03 - Désamiantage","04 - Terrassement / VRD","05 - Gros œuvre","06 - Charpente / Ossature bois","07 - Couverture / Zinguerie","08 - Étanchéité","09 - Façades / Ravalement","10 - Menuiseries extérieures","11 - Métallerie / Serrurerie","12 - Plâtrerie / Cloisons / Faux plafonds","13 - Menuiseries intérieures","14 - Revêtements de sols durs","15 - Revêtements de sols souples","16 - Peinture / Revêtements muraux","17 - Plomberie / Sanitaires","18 - CVC (chauffage, ventilation, climatisation)","19 - Électricité CFO / CFA","20 - Ascenseurs","21 - Espaces verts","22 - Nettoyage"];
+let storageOK = true;
+function blank(){return {affaires:[],annuaire:[],consultations:[],lots:[...LOTS_DEF],params:{societe:"",signataire:"",tel:"",email:""}}}
+let DB = blank();
+try{const s=localStorage.getItem(KEY); if(s) DB=Object.assign(blank(),JSON.parse(s));}catch(e){storageOK=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){storageOK=false}}
+const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+
+/* ---------- Utilitaires ---------- */
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fd=iso=>iso?iso.split("-").reverse().join("/"):"";
+const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/864e5); // a-b
+const eur=n=>(n===""||n==null||isNaN(n))?"":Number(n).toLocaleString("fr-FR",{maximumFractionDigits:0})+" €";
+const pct=(x,sign)=>(x===""||x==null||!isFinite(x))?"":((sign&&x>0?"+":"")+(x*100).toLocaleString("fr-FR",{maximumFractionDigits:1})+" %");
+const num=v=>{if(v===""||v==null)return "";const n=Number(String(v).replace(/\s/g,"").replace(",","."));return isNaN(n)?"":n};
+const RECU=["Offre reçue","Retenu","Non retenu"], CLOS=["Offre reçue","Décliné","Retenu","Non retenu"];
+const aff=n=>DB.affaires.find(a=>a.num===n);
+const st=n=>DB.annuaire.find(a=>a.raison.trim().toLowerCase()===String(n||"").trim().toLowerCase());
+const pending=c=>c.st&&(c.statut==="Consulté"||c.statut==="Relancé");
+const isLate=c=>pending(c)&&c.dateLimite&&c.dateLimite<todayISO();
+const lastRelance=c=>[c.relance1,c.relance2,c.relance3].filter(Boolean).sort().pop()||"";
+const delai=c=>(c.dateConsult&&c.dateReception&&c.dateReception>=c.dateConsult)?days(c.dateReception,c.dateConsult):null;
+const pillSt=s=>s?`<span class="pill st-${esc(s.split(" ")[0])}">${esc(s)}</span>`:`<span class="muted">—</span>`;
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2200)}
+function opts(list,sel,empty){return (empty!==undefined?`<option value="">${esc(empty)}</option>`:"")+list.map(v=>`<option ${v===sel?"selected":""} value="${esc(v)}">${esc(v)}</option>`).join("")}
+const affOpts=(sel,empty)=>`<option value="">${esc(empty||"Toutes les affaires")}</option>`+DB.affaires.map(a=>`<option value="${esc(a.num)}" ${a.num===sel?"selected":""}>${esc(a.num)} – ${esc(a.nom)}</option>`).join("");
+
+/* ---------- Calculs ---------- */
+function statsAffaire(num){
+  const cs=DB.consultations.filter(c=>c.affaire===num);
+  const withSt=cs.filter(c=>c.st);
+  const lots=new Set(cs.filter(c=>c.lot).map(c=>c.lot)).size;
+  const recu=withSt.filter(c=>RECU.includes(c.statut)).length;
+  const dec=withSt.filter(c=>c.statut==="Décliné").length;
+  const sr=withSt.filter(pending).length;
+  const next=cs.filter(c=>c.dateLimite&&!CLOS.includes(c.statut)).map(c=>c.dateLimite).sort()[0]||"";
+  const ds=cs.map(delai).filter(d=>d!==null);
+  return {lots,consult:withSt.length,recu,taux:withSt.length?recu/withSt.length:null,dec,sr,next,delai:ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null};
+}
+function relanceMessage(c){
+  const a=aff(c.affaire)||{}; const s=st(c.st)||{}; const p=DB.params;
+  const late=isLate(c); const lr=lastRelance(c);
+  let t=`Bonjour ${s.interlocuteur||"Madame, Monsieur"},\n\nNous vous avons consulté${c.dateConsult?" le "+fd(c.dateConsult):""} pour le lot « ${c.lot||""} » de l'affaire « ${a.nom||c.affaire} »${a.client?" ("+a.client+")":""}. Sauf erreur de notre part, nous n'avons pas encore reçu votre offre${c.dateLimite?", attendue pour le "+fd(c.dateLimite)+".":"."}`;
+  t+= late?" Le délai étant dépassé, pourriez-vous nous la transmettre au plus vite ?":(c.dateLimite?" Pourriez-vous nous la transmettre d'ici cette date ?":" Pourriez-vous nous la transmettre dans les meilleurs délais ?");
+  if(lr) t+=` Nous vous avons déjà relancé le ${fd(lr)}.`;
+  t+=` Merci de nous prévenir si vous ne souhaitez pas répondre.\n\nCordialement,\n${p.signataire||""}\n${p.societe||""}${p.tel?" – "+p.tel:""}${p.email?" – "+p.email:""}`;
+  return {subject:`Relance consultation – ${a.nom||c.affaire} – ${c.lot||""}`, body:t.trim()};
+}
+
+/* ---------- Navigation ---------- */
+const VIEWS=[["dash","Tableau de bord"],["affaires","Affaires"],["suivi","Suivi consultations"],["retards","Retards et sans réponse"],["comparatif","Comparatif des offres"],["annuaire","Annuaire sous-traitants"],["params","Paramètres"]];
+let current="dash"; const UI={suiviAff:"",suiviStatut:"",suiviQ:"",retAff:"",compAff:"",annQ:""};
+function renderNav(){
+  const n=DB.consultations.filter(isLate).length;
+  document.getElementById("nav").innerHTML=VIEWS.map(([k,l])=>`<button class="${k===current?"active":""}" data-v="${k}">${l}${k==="retards"&&n?`<span class="badge">${n}</span>`:""}</button>`).join("");
+}
+document.getElementById("nav").addEventListener("click",e=>{const b=e.target.closest("button");if(b){current=b.dataset.v;render();document.querySelector("main").scrollTop=0}});
+function head(title,sub,actions=""){document.getElementById("head").innerHTML=`<h1>${title}</h1>${actions}${sub?`<div class="sub">${sub}</div>`:""}`}
+function render(){renderNav();({dash,affaires,suivi,retards,comparatif,annuaire,params})[current]()}
+const V=()=>document.getElementById("view");
+
+/* ---------- Tableau de bord ---------- */
+function dash(){
+  const cs=DB.consultations.filter(c=>c.st);
+  const recu=cs.filter(c=>RECU.includes(c.statut)).length, sr=cs.filter(pending).length, late=cs.filter(isLate).length;
+  const ds=DB.consultations.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null;
+  head("Tableau de bord",`Situation au ${fd(todayISO())} – toutes affaires confondues`);
+  const k=(l,v,c="")=>`<div class="card kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+  const counts=STATUTS.map(s=>[s,cs.filter(c=>c.statut===s).length]); const nr=cs.filter(c=>!c.statut).length; if(nr)counts.push(["Non renseigné",nr]);
+  const max=Math.max(1,...counts.map(x=>x[1]));
+  const colors={"À consulter":"#98a2b3","Consulté":"#2c4b80","Relancé":"#d18a00","Offre reçue":"#2e90fa","Décliné":"#b0b7c3","Retenu":"#1e6b3a","Non retenu":"#d0d5dd","Non renseigné":"#e4e7ec"};
+  const rows=DB.affaires.map(a=>({a,s:statsAffaire(a.num)}));
+  const amax=Math.max(1,...rows.map(r=>r.s.consult));
+  V().innerHTML=`
+  <div class="kpis">
+    ${k("Affaires",DB.affaires.length)}${k("Consultations",cs.length)}${k("Offres reçues",recu,"g")}
+    ${k("Taux de réponse",cs.length?Math.round(recu/cs.length*100)+" %":"—","g")}${k("Sans réponse",sr,"o")}
+    ${k("Dont en retard",late,"r")}${k("Lots attribués",cs.filter(c=>c.statut==="Retenu").length,"g")}
+    ${k("Délai moyen de réponse",dm===null?"—":dm.toLocaleString("fr-FR",{maximumFractionDigits:1})+" j","v2")}
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Consultations par statut</h2><div class="body">
+      ${cs.length?counts.map(([s,n])=>`<div class="barrow"><span>${esc(s)}</span><div class="bar"><i style="width:${n/max*100}%;background:${colors[s]}"></i></div><b class="num">${n}</b></div>`).join(""):`<div class="empty"><b>Aucune consultation</b>Ajoutez-en dans Suivi consultations.</div>`}
+    </div></div>
+    <div class="card"><h2>Avancement par affaire</h2>
+      ${rows.length?`<div class="body" style="padding-bottom:4px"><div class="legend"><span><i style="background:#1e6b3a"></i>Offres reçues</span><span><i style="background:#d18a00"></i>Sans réponse</span><span><i style="background:#b0b7c3"></i>Déclinés</span></div></div>
+      <div style="overflow-x:auto"><table><thead><tr><th>N°</th><th>Affaire</th><th>Réponses</th><th class="c">Consultés</th><th class="c">Offres</th><th class="c">Taux</th><th class="c">Prochaine échéance</th><th class="c">Délai moyen</th></tr></thead><tbody>
+      ${rows.map(({a,s})=>`<tr><td>${esc(a.num)}</td><td>${esc(a.nom)}</td><td><div class="stack" style="width:${Math.max(30,s.consult/amax*100)}%">${s.consult?`<i style="width:${s.recu/s.consult*100}%;background:#1e6b3a"></i><i style="width:${s.sr/s.consult*100}%;background:#d18a00"></i><i style="width:${s.dec/s.consult*100}%;background:#b0b7c3"></i>`:""}</div></td>
+        <td class="c">${s.consult}</td><td class="c">${s.recu}</td><td class="c">${s.taux===null?"—":Math.round(s.taux*100)+" %"}</td>
+        <td class="c">${s.next?`<span class="${s.next<todayISO()?"late":days(s.next,todayISO())<=3?"soon":""}">${fd(s.next)}</span>`:"—"}</td><td class="c">${s.delai===null?"—":s.delai.toLocaleString("fr-FR",{maximumFractionDigits:1})+" j"}</td></tr>`).join("")}
+      </tbody></table></div>`:`<div class="empty"><b>Aucune affaire</b>Créez une affaire pour commencer.</div>`}
+    </div>
+  </div>
+  <p class="note">Délai moyen de réponse : jours entre la date de consultation et la date de réception de l'offre, sur les lignes où les deux dates sont renseignées.</p>
+  ${storageOK?"":`<div class="warn">Ce navigateur bloque l'enregistrement local : exportez une sauvegarde depuis Paramètres avant de fermer la page.</div>`}`;
+}
+
+/* ---------- Affaires ---------- */
+function affaires(){
+  head("Affaires","Une ligne par affaire. Les indicateurs se calculent à partir du suivi.",`<button class="btn" onclick="editAffaire()">+ Nouvelle affaire</button>`);
+  if(!DB.affaires.length){V().innerHTML=`<div class="card empty"><b>Aucune affaire</b>Créez votre première affaire pour y rattacher des consultations.<br><br><button class="btn" onclick="editAffaire()">+ Nouvelle affaire</button></div>`;return}
+  V().innerHTML=`<div class="table-wrap"><table><thead><tr><th>N° affaire</th><th>Nom de l'affaire</th><th>Client / MOA</th><th>Adresse du chantier</th><th>Chargé d'affaires</th><th class="c">Remise offre client</th><th class="c">Lots</th><th class="c">ST consultés</th><th class="c">Offres</th><th class="c">Taux</th><th class="c">Déclinés</th><th class="c">Sans réponse</th><th class="c">Prochaine échéance</th><th class="c">Délai moyen</th><th></th></tr></thead><tbody>
+  ${DB.affaires.map(a=>{const s=statsAffaire(a.num);return `<tr><td><b>${esc(a.num)}</b></td><td>${esc(a.nom)}</td><td>${esc(a.client)}</td><td>${esc(a.adresse)}</td><td>${esc(a.charge)}</td><td class="c">${fd(a.dateRemise)}</td>
+  <td class="c calc">${s.lots}</td><td class="c calc">${s.consult}</td><td class="c calc">${s.recu}</td><td class="c calc">${s.taux===null?"—":Math.round(s.taux*100)+" %"}</td><td class="c calc">${s.dec}</td><td class="c calc">${s.sr}</td><td class="c calc">${fd(s.next)||"—"}</td><td class="c calc">${s.delai===null?"—":s.delai.toLocaleString("fr-FR",{maximumFractionDigits:1})+" j"}</td>
+  <td><button class="icon-btn" title="Modifier" onclick="editAffaire('${a.id}')">✎</button><button class="icon-btn" title="Supprimer" onclick="delAffaire('${a.id}')">🗑</button></td></tr>`}).join("")}
+  </tbody></table></div>`;
+}
+function editAffaire(id){
+  const a=DB.affaires.find(x=>x.id===id)||{num:"",nom:"",client:"",adresse:"",charge:"",dateRemise:""};
+  modal(id?"Modifier l'affaire":"Nouvelle affaire",`
+    <div class="field"><label>N° affaire *</label><input id="f_num" value="${esc(a.num)}"></div>
+    <div class="field"><label>Nom de l'affaire *</label><input id="f_nom" value="${esc(a.nom)}"></div>
+    <div class="field"><label>Client / Maître d'ouvrage</label><input id="f_client" value="${esc(a.client)}"></div>
+    <div class="field"><label>Chargé d'affaires</label><input id="f_charge" value="${esc(a.charge)}"></div>
+    <div class="field full"><label>Adresse du chantier</label><input id="f_adresse" value="${esc(a.adresse)}"></div>
+    <div class="field"><label>Date de remise de l'offre client</label><input type="date" id="f_dateRemise" value="${esc(a.dateRemise)}"></div>`,
+  ()=>{const v=k=>document.getElementById("f_"+k).value.trim();
+    if(!v("num")||!v("nom")){toast("N° et nom de l'affaire obligatoires");return false}
+    if(DB.affaires.some(x=>x.num===v("num")&&x.id!==id)){toast("Ce n° d'affaire existe déjà");return false}
+    const old=a.num; const o={id:id||uid(),num:v("num"),nom:v("nom"),client:v("client"),adresse:v("adresse"),charge:v("charge"),dateRemise:v("dateRemise")};
+    if(id){Object.assign(a,o); if(old!==o.num) DB.consultations.forEach(c=>{if(c.affaire===old)c.affaire=o.num})} else DB.affaires.push(o);
+    save();render();toast("Affaire enregistrée")});
+}
+function delAffaire(id){const a=DB.affaires.find(x=>x.id===id);const n=DB.consultations.filter(c=>c.affaire===a.num).length;
+  confirmBox(`Supprimer l'affaire ${esc(a.num)} – ${esc(a.nom)} ?`+(n?` Ses ${n} consultation(s) seront aussi supprimées.`:""),()=>{DB.affaires=DB.affaires.filter(x=>x.id!==id);DB.consultations=DB.consultations.filter(c=>c.affaire!==a.num);save();render()})}
+
+/* ---------- Suivi ---------- */
+function suivi(){
+  head("Suivi consultations","Une ligne par sous-traitant et par lot. Coordonnées reprises de l'annuaire. Orange : échéance ≤ 3 jours ; rouge : dépassée sans offre.",
+    `<button class="btn ghost" onclick="exportCSV()">Exporter CSV</button><button class="btn" onclick="editConsult()">+ Nouvelle consultation</button>`);
+  let cs=DB.consultations.slice();
+  if(UI.suiviAff)cs=cs.filter(c=>c.affaire===UI.suiviAff);
+  if(UI.suiviStatut)cs=cs.filter(c=>(c.statut||"")===UI.suiviStatut);
+  if(UI.suiviQ){const q=UI.suiviQ.toLowerCase();cs=cs.filter(c=>[c.st,c.lot,c.obs].join(" ").toLowerCase().includes(q))}
+  cs.sort((a,b)=>(a.affaire+a.lot).localeCompare(b.affaire+b.lot,"fr")||((a.montant||1e15)-(b.montant||1e15)));
+  const t=todayISO();
+  V().innerHTML=`<div class="toolbar"><label>Affaire</label><select onchange="UI.suiviAff=this.value;suivi()">${affOpts(UI.suiviAff)}</select>
+    <label>Statut</label><select onchange="UI.suiviStatut=this.value;suivi()">${opts(STATUTS,UI.suiviStatut,"Tous")}</select>
+    <input placeholder="Rechercher (sous-traitant, lot…)" value="${esc(UI.suiviQ)}" oninput="UI.suiviQ=this.value;clearTimeout(window._q);window._q=setTimeout(()=>{suivi();const i=document.querySelector('.toolbar input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
+    <span class="muted">${cs.length} ligne(s)</span></div>
+  ${!DB.affaires.length?`<div class="card empty"><b>Commencez par créer une affaire</b>Les consultations se rattachent à une affaire.<br><br><button class="btn" onclick="current='affaires';render();editAffaire()">+ Nouvelle affaire</button></div>`:
+  !cs.length?`<div class="card empty"><b>Aucune consultation</b>${DB.consultations.length?"Aucun résultat pour ces filtres.":"Ajoutez votre première consultation."}</div>`:
+  `<div class="table-wrap"><table><thead><tr><th>N°</th><th>Affaire</th><th>Client</th><th>Lot</th><th class="num">Estimation</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th>Adresse</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">1re relance</th><th class="c">2e relance</th><th class="c">3e relance</th><th class="c">Réception</th><th class="c">Statut</th><th class="num">Offre (€ HT)</th><th class="c">Écart / estim.</th><th>Observations</th><th></th></tr></thead><tbody>
+  ${cs.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st);const j=(c.dateLimite&&!CLOS.includes(c.statut))?days(c.dateLimite,t):null;
+    const ec=(c.montant&&c.estimation)?c.montant/c.estimation-1:null;
+    return `<tr><td>${esc(c.affaire)}</td><td>${esc(a.nom||"")}</td><td>${esc(a.client||"")}</td><td>${esc(c.lot)}</td><td class="num">${eur(c.estimation)}</td><td><b>${esc(c.st)}</b></td>
+    <td>${c.st?(s?esc(s.interlocuteur):`<span class="miss">Absent de l'annuaire</span>`):""}</td><td>${esc(s?.tel)}</td><td>${s?.email?`<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:""}</td><td>${esc(s?.adresse)}</td>
+    <td class="c">${fd(c.dateConsult)}</td><td class="c">${fd(c.dateLimite)}</td><td class="c">${j===null?"":`<span class="${j<0?"late":j<=3?"soon":""}">${j}</span>`}</td>
+    <td class="c">${fd(c.relance1)}</td><td class="c">${fd(c.relance2)}</td><td class="c">${fd(c.relance3)}</td><td class="c">${fd(c.dateReception)}</td>
+    <td class="c">${pillSt(c.statut)}</td><td class="num">${eur(c.montant)}</td><td class="c ${ec!==null&&Math.abs(ec)>.15?"over":""}">${ec===null?"":pct(ec,true)}</td><td class="wrap">${esc(c.obs)}</td>
+    <td><button class="icon-btn" title="Modifier" onclick="editConsult('${c.id}')">✎</button><button class="icon-btn" title="Dupliquer pour un autre sous-traitant" onclick="editConsult('${c.id}',true)">⧉</button><button class="icon-btn" title="Supprimer" onclick="delConsult('${c.id}')">🗑</button></td></tr>`}).join("")}
+  </tbody></table></div>`}`;
+}
+function editConsult(id,dup){
+  if(!DB.affaires.length){toast("Créez d'abord une affaire");return}
+  const src=DB.consultations.find(x=>x.id===id);
+  let c=src?{...src}:{affaire:UI.suiviAff||"",lot:"",estimation:"",st:"",dateConsult:todayISO(),dateLimite:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""};
+  if(dup)Object.assign(c,{st:"",relance1:"",relance2:"",relance3:"",dateReception:"",statut:"Consulté",montant:"",obs:""});
+  const editing=src&&!dup;
+  modal(editing?"Modifier la consultation":(dup?"Dupliquer pour un autre sous-traitant":"Nouvelle consultation"),`
+    <div class="field"><label>Affaire *</label><select id="f_affaire">${affOpts(c.affaire,"Choisir…")}</select></div>
+    <div class="field"><label>Lot *</label><select id="f_lot">${opts(DB.lots.includes(c.lot)||!c.lot?DB.lots:[c.lot,...DB.lots],c.lot,"Choisir…")}</select></div>
+    <div class="field"><label>Sous-traitant (raison sociale) *</label><input id="f_st" list="dl_st" value="${esc(c.st)}" autocomplete="off"><datalist id="dl_st">${DB.annuaire.map(a=>`<option value="${esc(a.raison)}">`).join("")}</datalist></div>
+    <div class="field"><label>Montant estimé du lot (€ HT)</label><input id="f_estimation" inputmode="decimal" value="${esc(c.estimation)}"></div>
+    <div class="coord" id="coord"></div>
+    <div class="field"><label>Date de consultation</label><input type="date" id="f_dateConsult" value="${esc(c.dateConsult)}"></div>
+    <div class="field"><label>Date limite de remise</label><input type="date" id="f_dateLimite" value="${esc(c.dateLimite)}"></div>
+    <div class="field"><label>1re relance</label><input type="date" id="f_relance1" value="${esc(c.relance1)}"></div>
+    <div class="field"><label>2e relance</label><input type="date" id="f_relance2" value="${esc(c.relance2)}"></div>
+    <div class="field"><label>3e relance</label><input type="date" id="f_relance3" value="${esc(c.relance3)}"></div>
+    <div class="field"><label>Date de réception de l'offre</label><input type="date" id="f_dateReception" value="${esc(c.dateReception)}"></div>
+    <div class="field"><label>Statut</label><select id="f_statut">${opts(STATUTS,c.statut,"—")}</select></div>
+    <div class="field"><label>Montant de l'offre (€ HT)</label><input id="f_montant" inputmode="decimal" value="${esc(c.montant)}"></div>
+    <div class="field full"><label>Observations</label><textarea id="f_obs" rows="2">${esc(c.obs)}</textarea></div>`,
+  ()=>{const v=k=>document.getElementById("f_"+k).value.trim();
+    if(!v("affaire")||!v("lot")||!v("st")){toast("Affaire, lot et sous-traitant obligatoires");return false}
+    const o={affaire:v("affaire"),lot:v("lot"),st:v("st"),estimation:num(v("estimation")),dateConsult:v("dateConsult"),dateLimite:v("dateLimite"),relance1:v("relance1"),relance2:v("relance2"),relance3:v("relance3"),dateReception:v("dateReception"),statut:v("statut"),montant:num(v("montant")),obs:v("obs")};
+    if(o.montant!==""&&o.statut&&!CLOS.includes(o.statut))o.statut="Offre reçue";
+    if(o.montant!==""&&!o.dateReception)o.dateReception=todayISO();
+    if(editing)Object.assign(src,o);else DB.consultations.push({id:uid(),...o});
+    save();render();toast("Consultation enregistrée")});
+  const upd=()=>{const s=st(document.getElementById("f_st").value);const el=document.getElementById("coord");
+    el.innerHTML=!document.getElementById("f_st").value?`<span class="muted">Choisissez un sous-traitant de l'annuaire pour afficher ses coordonnées.</span>`:
+      s?`<b>${esc(s.interlocuteur||"Interlocuteur non renseigné")}</b> · ${esc(s.tel||"tél. ?")} · ${esc(s.email||"e-mail ?")}${s.adresse?" · "+esc(s.adresse):""}`:
+      `<span class="miss">Absent de l'annuaire</span> <button class="btn sm ghost" type="button" onclick="quickAddST()">Ajouter à l'annuaire</button>`};
+  document.getElementById("f_st").addEventListener("input",upd);upd();
+}
+function quickAddST(){const n=document.getElementById("f_st").value.trim();if(!n)return;if(!st(n))DB.annuaire.push({id:uid(),raison:n,corps:"",interlocuteur:"",tel:"",email:"",adresse:"",siret:"",obs:""});save();toast("Ajouté à l'annuaire : complétez ses coordonnées dans l'onglet Annuaire");document.getElementById("f_st").dispatchEvent(new Event("input"))}
+function delConsult(id){const c=DB.consultations.find(x=>x.id===id);confirmBox(`Supprimer la consultation de ${esc(c.st)} (${esc(c.lot)}) ?`,()=>{DB.consultations=DB.consultations.filter(x=>x.id!==id);save();render()})}
+
+/* ---------- Retards ---------- */
+function retards(){
+  head("Retards et sans réponse","Sous-traitants au statut « Consulté » ou « Relancé ». Les retards apparaissent en premier.");
+  let cs=DB.consultations.filter(pending); if(UI.retAff)cs=cs.filter(c=>c.affaire===UI.retAff);
+  cs.sort((a,b)=>(isLate(b)-isLate(a))||((a.dateLimite||"9999")<(b.dateLimite||"9999")?-1:1));
+  const nl=cs.filter(isLate).length, t=todayISO();
+  V().innerHTML=`<div class="toolbar"><label>Affaire</label><select onchange="UI.retAff=this.value;retards()">${affOpts(UI.retAff)}</select>
+    <span class="counter" style="color:var(--red)">En retard <b>${nl}</b></span><span class="counter" style="color:#a06d00">Sans réponse (dans les délais) <b>${cs.length-nl}</b></span></div>
+  ${!(DB.params.signataire||DB.params.societe)&&cs.length?`<div class="warn">Signature des relances non renseignée : complétez-la dans Paramètres.</div>`:""}
+  ${!cs.length?`<div class="card empty"><b>Aucune consultation en attente</b>Toutes les réponses sont arrivées.</div>`:
+  `<div class="table-wrap"><table><thead><tr><th>Situation</th><th>N°</th><th>Affaire</th><th>Lot</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">Dernière relance</th><th class="c">Statut</th><th>Relance</th></tr></thead><tbody>
+  ${cs.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st);const late=isLate(c);const j=c.dateLimite?days(c.dateLimite,t):null;
+    return `<tr class="${late?"row-late":""}"><td><b style="color:${late?"var(--red)":"#a06d00"}">${late?"En retard":"Sans réponse"}</b></td><td>${esc(c.affaire)}</td><td>${esc(a.nom||"")}</td><td>${esc(c.lot)}</td><td><b>${esc(c.st)}</b></td>
+    <td>${s?esc(s.interlocuteur):`<span class="miss">Absent de l'annuaire</span>`}</td><td>${esc(s?.tel)}</td><td>${esc(s?.email)}</td><td class="c">${fd(c.dateConsult)}</td><td class="c">${fd(c.dateLimite)}</td>
+    <td class="c">${j===null?"":`<span class="${j<0?"late":j<=3?"soon":""}">${j}</span>`}</td><td class="c">${fd(lastRelance(c))}</td><td class="c">${pillSt(c.statut)}</td>
+    <td><button class="btn sm" onclick="showRelance('${c.id}')">Relancer</button> <button class="btn sm ghost" title="Enregistrer une relance aujourd'hui" onclick="markRelance('${c.id}')">Relancé aujourd'hui</button></td></tr>`}).join("")}
+  </tbody></table></div>`}`;
+}
+function showRelance(id){
+  const c=DB.consultations.find(x=>x.id===id); const s=st(c.st); const m=relanceMessage(c);
+  const href=s?.email?`mailto:${encodeURIComponent(s.email)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`:"";
+  modal("Message de relance",`<div class="full"><div class="hint" style="margin-bottom:6px"><b>À :</b> ${esc(s?.email||"e-mail absent de l'annuaire")} &nbsp; <b>Objet :</b> ${esc(m.subject)}</div><div class="msg" id="msgtxt">${esc(m.body)}</div></div>`,null,
+  `<button class="btn ghost" onclick="navigator.clipboard.writeText(document.getElementById('msgtxt').innerText).then(()=>toast('Message copié'),()=>toast('Copie impossible'))">Copier le message</button>
+   ${href?`<a class="btn" href="${href}" onclick="setTimeout(()=>{markRelance('${c.id}');closeModal()},300)">Ouvrir dans la messagerie</a>`:""}
+   <button class="btn ghost" onclick="closeModal()">Fermer</button>`);
+}
+function markRelance(id){const c=DB.consultations.find(x=>x.id===id);const t=todayISO();
+  if([c.relance1,c.relance2,c.relance3].includes(t)){toast("Relance déjà enregistrée aujourd'hui");return}
+  if(!c.relance1)c.relance1=t;else if(!c.relance2)c.relance2=t;else c.relance3=t;
+  c.statut="Relancé";save();render();toast("Relance du "+fd(t)+" enregistrée")}
+
+/* ---------- Comparatif ---------- */
+function comparatif(){
+  head("Comparatif des offres","Lots consultés de l'affaire, offres classées de la moins chère à la plus chère. Écart en rouge au-delà de ±15 %.");
+  if(!UI.compAff&&DB.affaires.length)UI.compAff=DB.affaires[0].num;
+  const a=aff(UI.compAff);
+  let html=`<div class="toolbar"><label>Affaire</label><select onchange="UI.compAff=this.value;comparatif()">${affOpts(UI.compAff,"Choisir une affaire")}</select>${a?`<b style="color:var(--navy)">${esc(a.nom)}${a.client?" – "+esc(a.client):""}</b>`:""}</div>`;
+  if(!a){V().innerHTML=html+`<div class="card empty"><b>Aucune affaire sélectionnée</b></div>`;return}
+  const cs=DB.consultations.filter(c=>c.affaire===a.num);
+  const lots=[...new Set(cs.map(c=>c.lot))].sort((x,y)=>{const i=DB.lots.indexOf(x),j=DB.lots.indexOf(y);return (i<0?999:i)-(j<0?999:j)||x.localeCompare(y)});
+  if(!lots.length){V().innerHTML=html+`<div class="card empty"><b>Aucun lot consulté pour cette affaire</b></div>`;return}
+  let tE=0,tM=0;
+  const rows=lots.map(l=>{const ls=cs.filter(c=>c.lot===l);const est=Math.max(0,...ls.map(c=>Number(c.estimation)||0))||null;
+    const off=ls.filter(c=>Number(c.montant)>0).sort((x,y)=>x.montant-y.montant);const ret=ls.find(c=>c.statut==="Retenu");
+    if(off.length&&est){tE+=est}if(off.length)tM+=off[0].montant;
+    const e1=(off[0]&&est)?off[0].montant/est-1:null, e2=off[1]?off[1].montant/off[0].montant-1:null;
+    const o=i=>off[i]?`<td>${i===0?`<span class="best" style="padding:1px 6px;border-radius:4px">${esc(off[i].st)}</span>`:esc(off[i].st)}</td><td class="num ${i===0?"best":""}">${eur(off[i].montant)}</td>`:`<td class="muted">—</td><td></td>`;
+    return `<tr><td><b>${esc(l)}</b></td><td class="num">${eur(est)}</td><td class="c">${ls.filter(c=>c.st).length}</td><td class="c">${off.length}</td>${o(0)}${o(1)}${o(2)}<td class="num">${off.length?eur(off[off.length-1].montant):""}</td>
+    <td class="c ${e1!==null&&Math.abs(e1)>.15?"over":""}">${pct(e1,true)}</td><td class="c">${pct(e2,true)}</td><td>${ret?`<span class="pill st-Retenu">${esc(ret.st)}</span>`:""}</td></tr>`});
+  const eT=(tE&&tM)?tM/tE-1:null;
+  V().innerHTML=html+`<div class="table-wrap"><table><thead><tr><th>Lot</th><th class="num">Estimation</th><th class="c">Consultés</th><th class="c">Offres</th><th>Moins-disant</th><th class="num">Offre n°1</th><th>2e offre</th><th class="num">Montant 2e</th><th>3e offre</th><th class="num">Montant 3e</th><th class="num">Offre la plus haute</th><th class="c">Écart n°1 / estim.</th><th class="c">Écart 2e / n°1</th><th>Retenu</th></tr></thead>
+  <tbody>${rows.join("")}<tr style="background:var(--blue-bg)"><td><b>Total des lots ayant au moins une offre</b></td><td class="num"><b>${eur(tE||null)}</b></td><td colspan="3"></td><td class="num"><b>${eur(tM||null)}</b></td><td colspan="5"></td><td class="c ${eT!==null&&Math.abs(eT)>.15?"over":""}"><b>${pct(eT,true)}</b></td><td colspan="2"></td></tr></tbody></table></div>
+  <p class="note">L'estimation totale ne compte que les lots chiffrés qui ont au moins une offre et une estimation.</p>`;
+}
+
+/* ---------- Annuaire ---------- */
+function annuaire(){
+  head("Annuaire sous-traitants","Coordonnées reprises automatiquement dans le suivi, les retards et les relances.",`<button class="btn" onclick="editST()">+ Nouveau sous-traitant</button>`);
+  let l=DB.annuaire.slice().sort((a,b)=>a.raison.localeCompare(b.raison,"fr"));
+  if(UI.annQ){const q=UI.annQ.toLowerCase();l=l.filter(a=>Object.values(a).join(" ").toLowerCase().includes(q))}
+  V().innerHTML=`<div class="toolbar"><input placeholder="Rechercher (nom, corps d'état…)" value="${esc(UI.annQ)}" oninput="UI.annQ=this.value;clearTimeout(window._a);window._a=setTimeout(()=>{annuaire();const i=document.querySelector('.toolbar input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)"><span class="muted">${l.length} entreprise(s)</span></div>
+  ${!l.length?`<div class="card empty"><b>${DB.annuaire.length?"Aucun résultat":"Annuaire vide"}</b>${DB.annuaire.length?"":"Ajoutez vos sous-traitants habituels."}</div>`:
+  `<div class="table-wrap"><table><thead><tr><th>Raison sociale</th><th>Corps d'état / lots</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th>Adresse</th><th>SIRET</th><th class="c">Consultations</th><th>Observations</th><th></th></tr></thead><tbody>
+  ${l.map(a=>{const n=DB.consultations.filter(c=>c.st.trim().toLowerCase()===a.raison.trim().toLowerCase()).length;
+    return `<tr><td><b>${esc(a.raison)}</b></td><td class="wrap">${esc(a.corps)}</td><td>${esc(a.interlocuteur)}</td><td>${esc(a.tel)}</td><td>${a.email?`<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>`:""}</td><td class="wrap">${esc(a.adresse)}</td><td>${esc(a.siret)}</td><td class="c">${n}</td><td class="wrap">${esc(a.obs)}</td>
+    <td><button class="icon-btn" title="Modifier" onclick="editST('${a.id}')">✎</button><button class="icon-btn" title="Supprimer" onclick="delST('${a.id}')">🗑</button></td></tr>`}).join("")}
+  </tbody></table></div>`}`;
+}
+function editST(id){
+  const a=DB.annuaire.find(x=>x.id===id)||{raison:"",corps:"",interlocuteur:"",tel:"",email:"",adresse:"",siret:"",obs:""};
+  const f=(k,l,full)=>`<div class="field ${full?"full":""}"><label>${l}</label><input id="f_${k}" value="${esc(a[k])}"></div>`;
+  modal(id?"Modifier le sous-traitant":"Nouveau sous-traitant",f("raison","Raison sociale *")+f("corps","Corps d'état / lots")+f("interlocuteur","Interlocuteur")+f("tel","Téléphone")+f("email","E-mail")+f("siret","SIRET")+f("adresse","Adresse",1)+f("obs","Observations",1),
+  ()=>{const v=k=>document.getElementById("f_"+k).value.trim();if(!v("raison")){toast("Raison sociale obligatoire");return false}
+    const dupe=DB.annuaire.find(x=>x.raison.trim().toLowerCase()===v("raison").toLowerCase()&&x.id!==id);if(dupe){toast("Cette entreprise existe déjà dans l'annuaire");return false}
+    const old=a.raison;const o={raison:v("raison"),corps:v("corps"),interlocuteur:v("interlocuteur"),tel:v("tel"),email:v("email"),adresse:v("adresse"),siret:v("siret"),obs:v("obs")};
+    if(id){Object.assign(a,o);if(old&&old!==o.raison)DB.consultations.forEach(c=>{if(c.st===old)c.st=o.raison})}else DB.annuaire.push({id:uid(),...o});
+    save();render();toast("Sous-traitant enregistré")});
+}
+function delST(id){const a=DB.annuaire.find(x=>x.id===id);confirmBox(`Retirer ${esc(a.raison)} de l'annuaire ? Les consultations existantes sont conservées.`,()=>{DB.annuaire=DB.annuaire.filter(x=>x.id!==id);save();render()})}
+
+/* ---------- Paramètres ---------- */
+function params(){
+  head("Paramètres","Signature des relances, liste des lots et sauvegarde des données.");
+  const p=DB.params;
+  V().innerHTML=`<div class="params">
+  <div class="card"><h2>Signature des relances e-mail</h2><div class="body" style="display:grid;gap:10px">
+    ${[["societe","Société"],["signataire","Signataire"],["tel","Téléphone"],["email","E-mail"]].map(([k,l])=>`<div class="field"><label>${l}</label><input value="${esc(p[k])}" onchange="DB.params.${k}=this.value.trim();save();toast('Enregistré')"></div>`).join("")}
+  </div></div>
+  <div class="card"><h2>Lots</h2><div class="body"><div class="lotlist" id="lotlist">${DB.lots.map((l,i)=>`<div><input value="${esc(l)}" onchange="renameLot(${i},this.value)"><button class="icon-btn" title="Supprimer" onclick="DB.lots.splice(${i},1);save();params()">🗑</button></div>`).join("")}</div>
+    <div style="display:flex;gap:6px;margin-top:10px"><input id="newlot" placeholder="Nouveau lot (ex. 23 - Photovoltaïque)" style="flex:1"><button class="btn" onclick="const v=document.getElementById('newlot').value.trim();if(v&&!DB.lots.includes(v)){DB.lots.push(v);save();params()}">Ajouter</button></div></div></div>
+  <div class="card"><h2>Sauvegarde</h2><div class="body" style="display:grid;gap:10px">
+    <p class="note" style="margin:0">Les données restent dans ce navigateur. Exportez régulièrement une sauvegarde pour les conserver ou les transférer vers un autre poste.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="exportJSON()">Exporter la sauvegarde (.json)</button>
+    <label class="btn ghost">Importer une sauvegarde<input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(this.files[0])"></label>
+    <button class="btn ghost" onclick="exportCSV()">Exporter le suivi (CSV pour Excel)</button></div>
+    <div style="border-top:1px solid var(--border);padding-top:10px"><button class="btn danger" onclick="confirmBox('Effacer toutes les données (affaires, annuaire, consultations) ? Exportez une sauvegarde avant.',()=>{DB=blank();save();render();toast('Données effacées')})">Tout effacer</button></div>
+    <p class="note" style="margin:0">${DB.affaires.length} affaire(s) · ${DB.consultations.length} consultation(s) · ${DB.annuaire.length} sous-traitant(s)</p>
+  </div></div></div>`;
+}
+function renameLot(i,v){v=v.trim();if(!v)return;const old=DB.lots[i];DB.lots[i]=v;DB.consultations.forEach(c=>{if(c.lot===old)c.lot=v});save();toast("Lot renommé")}
+function download(name,content,type){const b=new Blob([content],{type});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function exportJSON(){download(`suivi-consultations-${todayISO()}.json`,JSON.stringify(DB,null,1),"application/json");toast("Sauvegarde exportée")}
+function importJSON(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.affaires||!d.consultations)throw 0;
+  confirmBox("Remplacer les données actuelles par celles de la sauvegarde ?",()=>{DB=Object.assign(blank(),d);save();render();toast("Sauvegarde importée")})}catch(e){toast("Fichier de sauvegarde invalide")}};r.readAsText(f)}
+function exportCSV(){
+  const H=["N° affaire","Nom de l'affaire","Client","Lot","Montant estimé (€ HT)","Sous-traitant","Interlocuteur","Téléphone","E-mail","Adresse","Date de consultation","Date limite de remise","1re relance","2e relance","3e relance","Date de réception","Statut","Montant offre (€ HT)","Observations"];
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const rows=DB.consultations.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st)||{};return [c.affaire,a.nom,a.client,c.lot,String(c.estimation).replace(".",","),c.st,s.interlocuteur,s.tel,s.email,s.adresse,fd(c.dateConsult),fd(c.dateLimite),fd(c.relance1),fd(c.relance2),fd(c.relance3),fd(c.dateReception),c.statut,String(c.montant).replace(".",","),c.obs].map(q).join(";")});
+  download(`suivi-consultations-${todayISO()}.csv`,"\ufeff"+[H.map(q).join(";"),...rows].join("\r\n"),"text/csv;charset=utf-8");toast("CSV exporté")}
+
+/* ---------- Modales ---------- */
+let onSave=null;
+function modal(title,body,saveFn,footer){
+  onSave=saveFn;
+  document.getElementById("modal").innerHTML=`<header><h3>${title}</h3><button class="icon-btn" onclick="closeModal()" aria-label="Fermer">✕</button></header><div class="mbody">${body}</div><footer>${footer??`<button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" onclick="doSave()">Enregistrer</button>`}</footer>`;
+  document.getElementById("overlay").classList.add("open");
+  setTimeout(()=>document.querySelector("#modal input,#modal select")?.focus(),30);
+}
+function doSave(){if(onSave&&onSave()===false)return;closeModal()}
+function closeModal(){document.getElementById("overlay").classList.remove("open");onSave=null}
+function confirmBox(text,fn){modal("Confirmation",`<p class="full" style="margin:0">${text}</p>`,null,`<button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn danger" id="okc">Confirmer</button>`);document.getElementById("okc").onclick=()=>{closeModal();fn()}}
+document.getElementById("overlay").addEventListener("mousedown",e=>{if(e.target.id==="overlay")closeModal()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal();if(e.key==="Enter"&&onSave&&e.target.tagName!=="TEXTAREA"&&document.getElementById("overlay").classList.contains("open")){e.preventDefault();doSave()}});
+
+render();
+</script>
+</body>
+</html>
