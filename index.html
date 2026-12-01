@@ -288,6 +288,10 @@ function opts(list,sel,empty){return (empty!==undefined?`<option value="">${esc(
 const affOpts=(sel,empty)=>`<option value="">${esc(empty||"Toutes les affaires")}</option>`+DB.affaires.map(a=>`<option value="${esc(a.num)}" ${a.num===sel?"selected":""}>${esc(a.num)} – ${esc(a.nom)}</option>`).join("");
 
 /* ---------- Calculs ---------- */
+function chargeAffs(k){return DB.affaires.filter(a=>!k||(k==="__none"?!String(a.charge||"").trim():a.charge===k))}
+function chargeNames(){return [...new Set([...(DB.charges||[]),...DB.affaires.map(a=>a.charge).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,"fr"))}
+function chargeOpts(sel){const n=chargeNames();return `<option value="">Tous</option>${n.map(v=>`<option value="${esc(v)}" ${v===sel?"selected":""}>${esc(v)}</option>`).join("")}${DB.affaires.some(a=>!String(a.charge||"").trim())?`<option value="__none" ${sel==="__none"?"selected":""}>Non renseigné</option>`:""}`}
+function chargeLabel(k){return k==="__none"?"chargé d'affaires non renseigné":k}
 function statsAffaire(num){
   const cs=DB.consultations.filter(c=>c.affaire===num);
   const withSt=cs.filter(c=>c.st);
@@ -312,7 +316,7 @@ function relanceMessage(c){
 
 /* ---------- Navigation ---------- */
 const VIEWS=[["dash","Tableau de bord"],["affaires","Affaires"],["suivi","Suivi consultations"],["retards","Retards et sans réponse"],["comparatif","Comparatif des offres"],["annuaire","Annuaire sous-traitants"],["params","Paramètres"]];
-let current="dash"; const UI={suiviDep:"",retDep:"",suiviAff:"",suiviStatut:"",suiviQ:"",retAff:"",compAff:"",annQ:""};
+let current="dash"; const UI={dashCharge:"",suiviDep:"",retDep:"",suiviAff:"",suiviStatut:"",suiviQ:"",retAff:"",compAff:"",annQ:""};
 function renderNav(){
   const n=DB.consultations.filter(isLate).length;
   document.getElementById("nav").innerHTML=VIEWS.map(([k,l])=>`<button class="${k===current?"active":""}" data-v="${k}">${l}${k==="retards"&&n?`<span class="badge">${n}</span>`:""}</button>`).join("");
@@ -324,19 +328,21 @@ const V=()=>document.getElementById("view");
 
 /* ---------- Tableau de bord ---------- */
 function dash(){
-  const cs=DB.consultations.filter(c=>c.st);
+  if(UI.dashCharge&&UI.dashCharge!=="__none"&&!chargeNames().includes(UI.dashCharge))UI.dashCharge="";
+  const AF=chargeAffs(UI.dashCharge),AN=new Set(AF.map(a=>a.num)),CA=DB.consultations.filter(c=>AN.has(c.affaire));
+  const cs=CA.filter(c=>c.st);
   const recu=cs.filter(c=>RECU.includes(c.statut)).length, sr=cs.filter(pending).length, late=cs.filter(isLate).length;
-  const ds=DB.consultations.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null;
-  head("Tableau de bord",`Situation au ${fd(todayISO())} – toutes affaires confondues`,`<button class="btn" onclick="pdfDialog()">Exporter en PDF</button>`);
+  const ds=CA.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((a,b)=>a+b,0)/ds.length:null;
+  head("Tableau de bord",`Situation au ${fd(todayISO())} – ${UI.dashCharge?`${AF.length} affaire(s) – ${esc(chargeLabel(UI.dashCharge))}`:"toutes affaires confondues"}`,`<button class="btn" onclick="pdfDialog()">Exporter en PDF</button>`);
   const k=(l,v,c="")=>`<div class="card kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
   const counts=STATUTS.map(s=>[s,cs.filter(c=>c.statut===s).length]); const nr=cs.filter(c=>!c.statut).length; if(nr)counts.push(["Non renseigné",nr]);
   const max=Math.max(1,...counts.map(x=>x[1]));
   const colors={"À consulter":"#98a2b3","Consulté":"#2c4b80","Relancé":"#d18a00","Offre reçue":"#2e90fa","Décliné":"#b0b7c3","Retenu":"#1e6b3a","Non retenu":"#d0d5dd","Non renseigné":"#e4e7ec"};
-  const rows=DB.affaires.map(a=>({a,s:statsAffaire(a.num)}));
+  const rows=AF.map(a=>({a,s:statsAffaire(a.num)}));
   const amax=Math.max(1,...rows.map(r=>r.s.consult));
-  V().innerHTML=`
+  V().innerHTML=`${DB.affaires.length?`<div class="toolbar"><label>Chargé d'affaires</label><select onchange="UI.dashCharge=this.value;dash()">${chargeOpts(UI.dashCharge)}</select>${UI.dashCharge?`<span class="muted">${AF.length} affaire(s) sur ${DB.affaires.length}</span><button class="btn sm ghost" onclick="UI.dashCharge='';dash()">Réinitialiser</button>`:""}</div>`:""}
   <div class="kpis">
-    ${k("Affaires",DB.affaires.length)}${k("Consultations",cs.length)}${k("Offres reçues",recu,"g")}
+    ${k("Affaires",AF.length)}${k("Consultations",cs.length)}${k("Offres reçues",recu,"g")}
     ${k("Taux de réponse",cs.length?Math.round(recu/cs.length*100)+" %":"—","g")}${k("Sans réponse",sr,"o")}
     ${k("Dont en retard",late,"r")}${k("Lots attribués",cs.filter(c=>c.statut==="Retenu").length,"g")}
     ${k("Délai moyen de réponse",dm===null?"—":dm.toLocaleString("fr-FR",{maximumFractionDigits:1})+" j","v2")}
@@ -752,8 +758,9 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal();if(e.ke
 function pdfDialog(){
   if(!DB.affaires.length){toast("Aucune affaire à exporter");return}
   modal("Exporter le tableau de bord en PDF",`
-    <div class="field full"><label>Périmètre</label><select id="pdf_aff">${affOpts("","Toutes les affaires (synthèse)")}</select>
+    <div class="field full"><label>Périmètre</label><select id="pdf_aff" onchange="document.getElementById('pdf_chw').hidden=!!this.value">${affOpts("","Toutes les affaires (synthèse)")}</select>
     <span class="hint">Une affaire seule : avancement détaillé lot par lot, pour une réunion avec son maître d'ouvrage.</span></div>
+    <div class="field full" id="pdf_chw"><label>Chargé d'affaires (synthèse toutes affaires)</label><select id="pdf_charge">${chargeOpts(UI.dashCharge)}</select></div>
     <div class="field full"><label>Titre du document</label><input id="pdf_title" value="Point d'avancement des consultations"></div>
     <label class="full" style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pdf_noms"> Afficher le nom des entreprises retenues</label>
     <label class="full" style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="pdf_synth" onchange="pdfSynthToggle(this)"> <span>Ajouter la synthèse par lot (moins-disant)<br><span class="muted">Page supplémentaire : estimation, moins-disant et son offre, écarts, 2e offre, attribution.</span></span></label>
@@ -788,7 +795,9 @@ function buildPDF(pages,logo){
 }
 function makePDF(){
   const num=document.getElementById("pdf_aff").value, title=document.getElementById("pdf_title").value.trim()||"Point d'avancement des consultations", noms=document.getElementById("pdf_noms").checked, synth=document.getElementById("pdf_synth").checked;
-  const a=num?aff(num):null; const all=DB.consultations.filter(c=>!num||c.affaire===num); const cs=all.filter(c=>c.st);
+  const a=num?aff(num):null; const chg=num?"":document.getElementById("pdf_charge").value; const AF=chargeAffs(chg),AN=new Set(AF.map(x=>x.num));
+  const all=DB.consultations.filter(c=>num?c.affaire===num:AN.has(c.affaire)); const cs=all.filter(c=>c.st);
+  if(!num&&!AF.length){toast("Aucune affaire pour ce chargé d'affaires");return}
   const recu=cs.filter(c=>RECU.includes(c.statut)).length, sr=cs.filter(pending).length, late=cs.filter(isLate).length;
   const ds=all.map(delai).filter(d=>d!==null), dm=ds.length?ds.reduce((p,q)=>p+q,0)/ds.length:null;
   const f1=n=>n.toLocaleString("fr-FR",{maximumFractionDigits:1});
@@ -798,7 +807,7 @@ function makePDF(){
   const header=()=>{p=new PDFPage();pages.push(p);p.rect(0,0,PW,62,NAVY);p.rect(0,62,PW,3,"#C9A227");
     let tx0=36;if(LG){const lh=lw*LG.h/LG.w;p.rect(30,6,lw+12,50,"#FFFFFF");p.img(36,6+(50-lh)/2,lw,lh);tx0=36+lw+20}
     p.text(tx0,30,title,{size:17,bold:true,color:"#FFFFFF",max:540-tx0});
-    p.text(tx0,49,a?`Affaire ${a.num} – ${a.nom}${a.client?" – "+a.client:""}`:"Synthèse toutes affaires",{size:10.5,color:"#D9E1F2",max:580-tx0});
+    p.text(tx0,49,a?`Affaire ${a.num} – ${a.nom}${a.client?" – "+a.client:""}`:(chg?`Synthèse – ${chg==="__none"?"Chargé d'affaires non renseigné":"Chargé d'affaires : "+chg}`:"Synthèse toutes affaires"),{size:10.5,color:"#D9E1F2",max:580-tx0});
     p.text(PW-36,30,`Situation au ${fd(todayISO())}`,{size:10.5,bold:true,color:"#FFFFFF",align:"right"});
     if(DB.params.societe||DB.params.signataire)p.text(PW-36,49,[DB.params.societe,DB.params.signataire].filter(Boolean).join(" – "),{size:9.5,color:"#D9E1F2",align:"right",max:250});
     y=86};
@@ -806,7 +815,7 @@ function makePDF(){
   // KPI
   const kp=[["Lots consultés",new Set(all.filter(c=>c.lot).map(c=>c.lot)).size,NAVY],["Entreprises consultées",cs.length,NAVY],["Offres reçues",recu,"#1E6B3A"],["Taux de réponse",cs.length?Math.round(recu/cs.length*100)+" %":"–","#1E6B3A"],
     ["Sans réponse",sr,"#A06D00"],["Dont en retard",late,"#B42318"],["Lots attribués",new Set(cs.filter(c=>c.statut==="Retenu").map(c=>c.affaire+"|"+c.lot)).size,"#1E6B3A"],["Délai moyen de réponse",dm===null?"–":f1(dm)+" j","#6B2FA0"]];
-  if(!num)kp[0]=["Affaires",DB.affaires.length,NAVY];
+  if(!num)kp[0]=["Affaires",AF.length,NAVY];
   const gw=(PW-72-7*8)/8;kp.forEach(([l,v,c],i)=>{const x=36+i*(gw+8);p.rect(x,y,gw,60,"#F4F6F9");p.rect(x,y,gw,3,c);wrap2(l,8,gw-14,true).forEach((ln,j)=>p.text(x+8,y+15+j*9.5,ln,{size:8,bold:true,color:MUT}));p.text(x+8,y+50,String(v),{size:20,bold:true,color:c})});
   y+=80;
   // Statuts
@@ -825,7 +834,7 @@ function makePDF(){
       return {cells:[l,ls.length,ls.filter(c=>RECU.includes(c.statut)).length,ls.filter(pending).length,ls.filter(c=>c.statut==="Décliné").length,fd(nx)||"–",ret.length?(noms?ret.map(c=>c.st).join(", "):"Attribué"):"En cours"],late:lt,done:ret.length>0}});
   }else{ttl="Avancement par affaire";
     C=[["N°",.06,"left"],["Affaire",.19,"left"],["Client",.14,"left"],["Chargé d'affaires",.13,"left"],["Entreprises consultées",.09,"center"],["Offres reçues",.07,"center"],["Taux de réponse",.07,"center"],["Sans réponse",.07,"center"],["Prochaine échéance",.11,"center"],["Délai moyen",.07,"center"]];
-    rows=DB.affaires.map(af=>{const s=statsAffaire(af.num);const lt=DB.consultations.some(c=>c.affaire===af.num&&isLate(c));
+    rows=AF.map(af=>{const s=statsAffaire(af.num);const lt=DB.consultations.some(c=>c.affaire===af.num&&isLate(c));
       return {cells:[af.num,af.nom,af.client,af.charge||"–",s.consult,s.recu,s.taux===null?"–":Math.round(s.taux*100)+" %",s.sr,fd(s.next)||"–",s.delai===null?"–":f1(s.delai)+" j"],late:lt}});
   }
   const drawHead=()=>{p.text(tx,y,ttl,{size:11,bold:true,color:NAVY});y+=8;p.rect(tx,y,tW,26,NAVY);let cx=tx;C.forEach(([h,w,al])=>{const cw=w*tW;const ls=wrap2(h,8,cw-8,true);ls.forEach((ln,j)=>p.text(al==="center"?cx+cw/2:cx+6,y+(ls.length>1?11+j*9:16),ln,{size:8,bold:true,color:"#FFFFFF",align:al}));cx+=cw});y+=26};
@@ -853,7 +862,7 @@ function makePDF(){
         const st=(o.styles&&o.styles[k])||{};if(st.bg)p.rect(cx+1,y+1,cw-2,17,st.bg);
         p.text(X,y+13,String(v??""),{size:9,color:st.color||(o.total?NAVY:"#1B2430"),bold:!!(o.total||st.bold),align:al,max:cw-8});cx+=cw});
       p.line(sx,y+19,sx+sW,y+19);y+=19};
-    const affs=num?[num]:DB.affaires.map(x=>x.num).filter(n=>all.some(c=>c.affaire===n&&c.st));let zi=0,nl=0;
+    const affs=num?[num]:AF.map(x=>x.num).filter(n=>all.some(c=>c.affaire===n&&c.st));let zi=0,nl=0;
     for(const an of affs){const ac=all.filter(c=>c.affaire===an&&c.st);const lots=[...new Set(ac.map(c=>c.lot))].sort((x,z)=>li(x)-li(z)||x.localeCompare(z,"fr"));let tE=0,tM=0,tO=0;
       for(const l of lots){nl++;const ls=ac.filter(c=>c.lot===l);const est=Math.max(0,...ls.map(c=>Number(c.estimation)||0))||null;
         const off=ls.filter(c=>Number(c.montant)>0).sort((x,z)=>x.montant-z.montant);const md=off[0],o2=off[1];const ret=ls.filter(c=>c.statut==="Retenu");
