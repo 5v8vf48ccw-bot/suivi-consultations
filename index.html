@@ -231,6 +231,9 @@ const num=v=>{if(v===""||v==null)return "";const n=Number(String(v).replace(/\s/
 const RECU=["Offre reçue","Retenu","Non retenu"], CLOS=["Offre reçue","Décliné","Retenu","Non retenu"];
 const aff=n=>DB.affaires.find(a=>a.num===n);
 const st=n=>DB.annuaire.find(a=>a.raison.trim().toLowerCase()===String(n||"").trim().toLowerCase());
+const notDeposited=c=>c.st&&!c.dateDepot&&c.statut!=="Décliné";
+const depFilter=(cs,v)=>v==="non"?cs.filter(notDeposited):v==="oui"?cs.filter(c=>c.dateDepot):cs;
+const depOpts=v=>`<option value="">Tous</option><option value="non" ${v==="non"?"selected":""}>Non déposés</option><option value="oui" ${v==="oui"?"selected":""}>Déposés</option>`;
 const pending=c=>c.st&&(c.statut==="Consulté"||c.statut==="Relancé");
 const isLate=c=>pending(c)&&c.dateLimite&&c.dateLimite<todayISO();
 const lastRelance=c=>[c.relance1,c.relance2,c.relance3].filter(Boolean).sort().pop()||"";
@@ -265,7 +268,7 @@ function relanceMessage(c){
 
 /* ---------- Navigation ---------- */
 const VIEWS=[["dash","Tableau de bord"],["affaires","Affaires"],["suivi","Suivi consultations"],["retards","Retards et sans réponse"],["comparatif","Comparatif des offres"],["annuaire","Annuaire sous-traitants"],["params","Paramètres"]];
-let current="dash"; const UI={suiviAff:"",suiviStatut:"",suiviQ:"",retAff:"",compAff:"",annQ:""};
+let current="dash"; const UI={suiviDep:"",retDep:"",suiviAff:"",suiviStatut:"",suiviQ:"",retAff:"",compAff:"",annQ:""};
 function renderNav(){
   const n=DB.consultations.filter(isLate).length;
   document.getElementById("nav").innerHTML=VIEWS.map(([k,l])=>`<button class="${k===current?"active":""}" data-v="${k}">${l}${k==="retards"&&n?`<span class="badge">${n}</span>`:""}</button>`).join("");
@@ -308,7 +311,7 @@ function dash(){
     </div>
   </div>
   ${(()=>{const dep=cs.filter(c=>c.dateDepot).sort((x,y)=>y.dateDepot.localeCompare(x.dateDepot));
-    return `<div class="card" style="margin-bottom:20px"><h2>Dépôts de dossiers <span class="muted" style="font-weight:500;font-size:12.5px">– ${dep.length} déposé(s) sur ${cs.length} consultation(s)</span></h2>
+    return `<div class="card" style="margin-bottom:20px"><h2>Dépôts de dossiers <span class="muted" style="font-weight:500;font-size:12.5px">– ${dep.length} déposé(s) sur ${cs.length} consultation(s)</span>${cs.filter(notDeposited).length?`<button class="btn sm ghost" style="float:right" onclick="UI.suiviDep='non';UI.suiviAff='';UI.suiviStatut='';UI.suiviQ='';current='suivi';render()">Voir les ${cs.filter(notDeposited).length} non déposé(s)</button>`:""}</h2>
     ${dep.length?`<div style="overflow-x:auto"><table><thead><tr><th class="c">Date de dépôt</th><th>N°</th><th>Affaire</th><th>Lot</th><th>Sous-traitant</th><th class="c">Statut</th></tr></thead><tbody>
     ${dep.slice(0,10).map(c=>`<tr><td class="c"><b>${fd(c.dateDepot)}</b></td><td>${esc(c.affaire)}</td><td>${esc((aff(c.affaire)||{}).nom||"")}</td><td>${esc(c.lot)}</td><td><b>${esc(c.st)}</b></td><td class="c">${pillSt(c.statut)}</td></tr>`).join("")}
     </tbody></table></div>${dep.length>10?`<p class="note" style="margin:8px 16px">Les 10 dépôts les plus récents sont affichés. La liste complète est dans Suivi consultations.</p>`:""}`
@@ -353,11 +356,13 @@ function suivi(){
   let cs=DB.consultations.slice();
   if(UI.suiviAff)cs=cs.filter(c=>c.affaire===UI.suiviAff);
   if(UI.suiviStatut)cs=cs.filter(c=>(c.statut||"")===UI.suiviStatut);
+  cs=depFilter(cs,UI.suiviDep);
   if(UI.suiviQ){const q=UI.suiviQ.toLowerCase();cs=cs.filter(c=>[c.st,c.lot,c.obs].join(" ").toLowerCase().includes(q))}
   cs.sort((a,b)=>(a.affaire+a.lot).localeCompare(b.affaire+b.lot,"fr")||((a.montant||1e15)-(b.montant||1e15)));
   const t=todayISO();
   V().innerHTML=`<div class="toolbar"><label>Affaire</label><select onchange="UI.suiviAff=this.value;suivi()">${affOpts(UI.suiviAff)}</select>
     <label>Statut</label><select onchange="UI.suiviStatut=this.value;suivi()">${opts(STATUTS,UI.suiviStatut,"Tous")}</select>
+    <label>Dépôt du dossier</label><select onchange="UI.suiviDep=this.value;suivi()">${depOpts(UI.suiviDep)}</select>
     <input placeholder="Rechercher (sous-traitant, lot…)" value="${esc(UI.suiviQ)}" oninput="UI.suiviQ=this.value;clearTimeout(window._q);window._q=setTimeout(()=>{suivi();const i=document.querySelector('.toolbar input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},300)">
     <span class="muted">${cs.length} ligne(s)</span></div>
   ${!DB.affaires.length?`<div class="card empty"><b>Commencez par créer une affaire</b>Les consultations se rattachent à une affaire.<br><br><button class="btn" onclick="current='affaires';render();editAffaire()">+ Nouvelle affaire</button></div>`:
@@ -419,13 +424,14 @@ function delConsult(id){const c=DB.consultations.find(x=>x.id===id);confirmBox(`
 /* ---------- Retards ---------- */
 function retards(){
   head("Retards et sans réponse","Sous-traitants au statut « Consulté » ou « Relancé ». Les retards apparaissent en premier.");
-  let cs=DB.consultations.filter(pending); if(UI.retAff)cs=cs.filter(c=>c.affaire===UI.retAff);
+  let cs=DB.consultations.filter(pending); if(UI.retAff)cs=cs.filter(c=>c.affaire===UI.retAff); cs=depFilter(cs,UI.retDep);
   cs.sort((a,b)=>(isLate(b)-isLate(a))||((a.dateLimite||"9999")<(b.dateLimite||"9999")?-1:1));
   const nl=cs.filter(isLate).length, t=todayISO();
   V().innerHTML=`<div class="toolbar"><label>Affaire</label><select onchange="UI.retAff=this.value;retards()">${affOpts(UI.retAff)}</select>
+    <label>Dépôt du dossier</label><select onchange="UI.retDep=this.value;retards()">${depOpts(UI.retDep)}</select>
     <span class="counter" style="color:var(--red)">En retard <b>${nl}</b></span><span class="counter" style="color:#a06d00">Sans réponse (dans les délais) <b>${cs.length-nl}</b></span></div>
   ${!(DB.params.signataire||DB.params.societe)&&cs.length?`<div class="warn">Signature des relances non renseignée : complétez-la dans Paramètres.</div>`:""}
-  ${!cs.length?`<div class="card empty"><b>Aucune consultation en attente</b>Toutes les réponses sont arrivées.</div>`:
+  ${!cs.length?`<div class="card empty"><b>Aucune consultation en attente</b>${UI.retDep?"Aucun résultat pour ce filtre de dépôt.":"Toutes les réponses sont arrivées."}</div>`:
   `<div class="table-wrap"><table><thead><tr><th>Situation</th><th>N°</th><th>Affaire</th><th>Lot</th><th>Sous-traitant</th><th>Interlocuteur</th><th>Téléphone</th><th>E-mail</th><th class="c">Consultation</th><th class="c">Limite</th><th class="c">Jours</th><th class="c">Dernière relance</th><th class="c">Dépôt du dossier</th><th class="c">Statut</th><th>Relance</th></tr></thead><tbody>
   ${cs.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st);const late=isLate(c);const j=c.dateLimite?days(c.dateLimite,t):null;
     return `<tr class="${late?"row-late":""}"><td><b style="color:${late?"var(--red)":"#a06d00"}">${late?"En retard":"Sans réponse"}</b></td><td>${esc(c.affaire)}</td><td>${esc(a.nom||"")}</td><td>${esc(c.lot)}</td><td><b>${esc(c.st)}</b></td>
