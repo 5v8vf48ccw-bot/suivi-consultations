@@ -352,7 +352,7 @@ function delAffaire(id){const a=DB.affaires.find(x=>x.id===id);const n=DB.consul
 /* ---------- Suivi ---------- */
 function suivi(){
   head("Suivi consultations","Une ligne par sous-traitant et par lot. Coordonnées reprises de l'annuaire. Orange : échéance ≤ 3 jours ; rouge : dépassée sans offre.",
-    `<button class="btn ghost" onclick="exportCSV()">Exporter CSV</button><button class="btn" onclick="editConsult()">+ Nouvelle consultation</button>`);
+    `<button class="btn ghost" onclick="xlsxDialog()">Exporter les offres (Excel)</button><button class="btn ghost" onclick="exportCSV()">Exporter CSV</button><button class="btn" onclick="editConsult()">+ Nouvelle consultation</button>`);
   let cs=DB.consultations.slice();
   if(UI.suiviAff)cs=cs.filter(c=>c.affaire===UI.suiviAff);
   if(UI.suiviStatut)cs=cs.filter(c=>(c.statut||"")===UI.suiviStatut);
@@ -455,7 +455,7 @@ function markRelance(id){const c=DB.consultations.find(x=>x.id===id);const t=tod
 
 /* ---------- Comparatif ---------- */
 function comparatif(){
-  head("Comparatif des offres","Lots consultés de l'affaire, offres classées de la moins chère à la plus chère. Écart en rouge au-delà de ±15 %.");
+  head("Comparatif des offres","Lots consultés de l'affaire, offres classées de la moins chère à la plus chère. Écart en rouge au-delà de ±15 %.",`<button class="btn" onclick="xlsxDialog()">Exporter les offres (Excel)</button>`);
   if(!UI.compAff&&DB.affaires.length)UI.compAff=DB.affaires[0].num;
   const a=aff(UI.compAff);
   let html=`<div class="toolbar"><label>Affaire</label><select onchange="UI.compAff=this.value;comparatif()">${affOpts(UI.compAff,"Choisir une affaire")}</select>${a?`<b style="color:var(--navy)">${esc(a.nom)}${a.client?" – "+esc(a.client):""}</b>`:""}</div>`;
@@ -537,6 +537,119 @@ function exportCSV(){
   const rows=DB.consultations.map(c=>{const a=aff(c.affaire)||{};const s=st(c.st)||{};return [c.affaire,a.nom,a.client,c.lot,String(c.estimation).replace(".",","),c.st,s.interlocuteur,s.tel,s.email,s.adresse,fd(c.dateConsult),fd(c.dateLimite),fd(c.relance1),fd(c.relance2),fd(c.relance3),fd(c.dateReception),fd(c.dateDepot),c.statut,String(c.montant).replace(".",","),c.obs].map(q).join(";")});
   download(`suivi-consultations-${todayISO()}.csv`,"\ufeff"+[H.map(q).join(";"),...rows].join("\r\n"),"text/csv;charset=utf-8");toast("CSV exporté")}
 
+/* ---------- Export Excel des offres ---------- */
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zipStore(entries){/* entries: [{name, data:Uint8Array}] – sans compression */
+  const enc=new TextEncoder(),parts=[],central=[];let off=0;const d=new Date();
+  const dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF, dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+  for(const e of entries){const nm=enc.encode(e.name),crc=crc32(e.data),sz=e.data.length;
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);h.setUint32(14,crc,true);h.setUint32(18,sz,true);h.setUint32(22,sz,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),nm,e.data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);c.setUint32(16,crc,true);c.setUint32(20,sz,true);c.setUint32(24,sz,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+sz}
+  const cs=central.reduce((t,a)=>t+a.length,0);const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,entries.length,true);end.setUint16(10,entries.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:"application/zip"})}
+const xesc=v=>String(v??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const colL=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+const xdate=iso=>{if(!iso)return null;const [y,m,d]=iso.split("-").map(Number);return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5)};
+/* cell: {v, s(style), t:'n'|'s'|'f', f(formula), link} */
+function sheetXML(rows,o){let links=[],xml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`;
+  xml+=`<sheetViews><sheetView workbookViewId="0"${o.zoom?` zoomScale="${o.zoom}"`:""}>${o.freeze?`<pane ySplit="${o.freeze}" topLeftCell="A${o.freeze+1}" activePane="bottomLeft" state="frozen"/>`:""}</sheetView></sheetViews>`;
+  xml+=`<sheetFormatPr defaultRowHeight="15"/><cols>${o.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>`;
+  rows.forEach((r,ri)=>{if(!r)return;const R=ri+1;xml+=`<row r="${R}"${r.ht?` ht="${r.ht}" customHeight="1"`:""}>`;
+    r.cells.forEach((c,ci)=>{if(c==null)return;const ref=colL(ci)+R,s=c.s?` s="${c.s}"`:"";
+      if(c.link)links.push({ref,target:c.link});
+      if(c.f!==undefined)xml+=`<c r="${ref}"${s}${c.v!==null&&c.v!==undefined&&typeof c.v!=="number"?` t="str"`:""}><f>${xesc(c.f)}</f>${c.v===null||c.v===undefined?"":`<v>${xesc(c.v)}</v>`}</c>`;
+      else if(c.v===null||c.v===undefined||c.v==="")xml+=`<c r="${ref}"${s}/>`;
+      else if(typeof c.v==="number")xml+=`<c r="${ref}"${s}><v>${c.v}</v></c>`;
+      else xml+=`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xesc(c.v)}</t></is></c>`});
+    xml+=`</row>`});
+  xml+=`</sheetData>`;if(o.filter)xml+=`<autoFilter ref="${o.filter}"/>`;if(o.merge)xml+=`<mergeCells count="${o.merge.length}">${o.merge.map(m=>`<mergeCell ref="${m}"/>`).join("")}</mergeCells>`;
+  if(links.length)xml+=`<hyperlinks>${links.map((l,i)=>`<hyperlink ref="${l.ref}" r:id="rId${i+1}"/>`).join("")}</hyperlinks>`;
+  xml+=`<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  const rels=links.length?`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.map((l,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xesc(l.target)}" TargetMode="External"/>`).join("")}</Relationships>`:null;
+  return {xml,rels}}
+const XSTYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="#,##0 &quot;€&quot;"/><numFmt numFmtId="166" formatCode="+0.0%;-0.0%;0.0%"/></numFmts>
+<fonts count="5"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><u/><sz val="10"/><color rgb="FF1F5FBF"/><name val="Arial"/></font><font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Arial"/></font><font><i/><sz val="9"/><color rgb="FF667085"/><name val="Arial"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F3EC"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD0D5DD"/></left><right style="thin"><color rgb="FFD0D5DD"/></right><top style="thin"><color rgb="FFD0D5DD"/></top><bottom style="thin"><color rgb="FFD0D5DD"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="12">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>
+<xf numFmtId="165" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+function buildXLSX(sheets){const enc=new TextEncoder();const E=(n,s)=>({name:n,data:enc.encode(s)});
+  const files=[E("[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`),
+    E("_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
+    E("xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${xesc(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets><definedNames>${sheets.map((s,i)=>s.o.filter?`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xesc(s.name)}'!${s.o.filter.replace(/([A-Z]+)(\d+)/g,"$$$1$$$2")}</definedName>`:"").join("")}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`),
+    E("xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    E("xl/styles.xml",XSTYLES)];
+  sheets.forEach((s,i)=>{const r=sheetXML(s.rows,s.o);files.push(E(`xl/worksheets/sheet${i+1}.xml`,r.xml));if(r.rels)files.push(E(`xl/worksheets/_rels/sheet${i+1}.xml.rels`,r.rels))});
+  return files}
+const safeName=t=>String(t||"").replace(/[\\/:*?"<>|\u0000-\u001F]/g,"_").replace(/\s+/g," ").trim().slice(0,60)||"sans-nom";
+function xlsxDialog(){
+  const offres=DB.consultations.filter(c=>c.st&&(Number(c.montant)>0||RECU.includes(c.statut)||docsOf(c).length));
+  if(!offres.length){toast("Aucune offre à exporter : saisissez un montant ou joignez un fichier");return}
+  const nf=offres.reduce((t,c)=>t+docsOf(c).length,0);
+  modal("Exporter les offres vers Excel",`
+    <div class="field full"><label>Périmètre</label><select id="x_aff">${affOpts(UI.compAff&&current==="comparatif"?UI.compAff:"","Toutes les affaires")}</select></div>
+    <label class="full" style="display:flex;gap:8px;align-items:flex-start;font-size:13px"><input type="checkbox" id="x_zip" ${nf?"":"disabled"}> <span>Inclure les fichiers joints (archive ZIP)<br><span class="muted">Le classeur et les fichiers sont réunis dans un ZIP. Une fois l'archive décompressée, chaque nom de fichier est un lien cliquable dans Excel.</span></span></label>
+    <p class="note full" style="margin:0">${offres.length} offre(s) · ${nf} fichier(s) joint(s). Sont exportées les lignes avec un montant, un statut d'offre reçue/retenue/non retenue, ou au moins un fichier.</p>`,
+  null,`<button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" onclick="exportXLSX()">Télécharger</button>`)}
+async function exportXLSX(){
+  const num=document.getElementById("x_aff").value, withZip=document.getElementById("x_zip").checked;
+  let cs=DB.consultations.filter(c=>c.st&&(Number(c.montant)>0||RECU.includes(c.statut)||docsOf(c).length));
+  if(num)cs=cs.filter(c=>c.affaire===num);
+  if(!cs.length){toast("Aucune offre pour cette affaire");return}
+  const li=l=>{const i=DB.lots.indexOf(l);return i<0?999:i};
+  cs.sort((a,b)=>a.affaire.localeCompare(b.affaire,"fr")||li(a.lot)-li(b.lot)||a.lot.localeCompare(b.lot,"fr")||((Number(a.montant)||1e15)-(Number(b.montant)||1e15)));
+  closeModal();toast("Préparation de l'export…");
+  // chemins des fichiers dans le ZIP
+  const paths={},used=new Set(),zipFiles=[];let missing=0;
+  if(withZip){for(const c of cs){const dir=`Fichiers/${safeName(c.affaire)}/${safeName(c.lot)} - ${safeName(c.st)}`;
+    for(const d of docsOf(c)){let base=safeName(d.name).replace(/\.+$/,""),p=`${dir}/${base}`,k=2;while(used.has(p.toLowerCase())){const m=base.match(/^(.*?)(\.[^.]*)?$/);p=`${dir}/${m[1]} (${k++})${m[2]||""}`}used.add(p.toLowerCase());
+      try{const r=await fGet(d.id);if(r){zipFiles.push({name:p,data:new Uint8Array(await r.blob.arrayBuffer())});paths[d.id]=p}else missing++}catch(e){missing++}}}}
+  const a0=num?aff(num):null, t=todayISO();
+  const T=(v,s=2)=>({v,s}),D=iso=>({v:xdate(iso),s:3}),M=v=>({v:Number(v)>0?Number(v):null,s:4});
+  // Feuille 1 : offres
+  const H1=["N° affaire","Affaire","Client","Lot","Estimation (€ HT)","Sous-traitant","Interlocuteur","Téléphone","E-mail","Date de consultation","Date de réception","Dépôt du dossier","Statut","Offre (€ HT)","Écart / estimation","Rang sur le lot","Nb fichiers","Fichiers joints"];
+  const r1=[{cells:[T(num?`Offres reçues – ${a0.num} ${a0.nom}${a0.client?" – "+a0.client:""}`:"Offres reçues – toutes affaires",8)],ht:22},{cells:[T(`Situation au ${fd(t)}${DB.params.societe?" – "+DB.params.societe:""}. Montants en euros HT.`,9)]},null,{cells:H1.map(h=>T(h,1)),ht:30}];
+  cs.forEach((c,i)=>{const R=i+5,a=aff(c.affaire)||{},s=st(c.st)||{},ds=docsOf(c);
+    const same=cs.filter(x=>x.affaire===c.affaire&&x.lot===c.lot&&Number(x.montant)>0).map(x=>Number(x.montant)).sort((x,y)=>x-y);
+    const m=Number(c.montant)>0?Number(c.montant):null, e=Number(c.estimation)>0?Number(c.estimation):null;
+    const rank=m?same.indexOf(m)+1:null;
+    r1.push({cells:[T(c.affaire),T(a.nom),T(a.client),T(c.lot),M(c.estimation),T(c.st),T(s.interlocuteur),T(s.tel),T(s.email),D(c.dateConsult),D(c.dateReception),D(c.dateDepot),T(c.statut),
+      {v:m,s:rank===1?11:4},{f:`IF(AND(N${R}>0,E${R}>0),N${R}/E${R}-1,"")`,v:(m&&e)?m/e-1:"",s:5},{v:rank,s:10},{v:ds.length,s:10},T(ds.map(d=>d.name).join("\n"),6)],
+      ht:ds.length>1?Math.min(15*ds.length,150):undefined})});
+  const last1=cs.length+4;
+  // Feuille 2 : fichiers joints
+  const H2=["N° affaire","Affaire","Lot","Sous-traitant","Statut","Offre (€ HT)","Nom du fichier","Type","Taille (Ko)","Date d'ajout",withZip?"Emplacement dans le ZIP":"Emplacement"];
+  const r2=[{cells:[T("Fichiers joints aux offres",8)],ht:22},{cells:[T(withZip?"Décompressez l'archive puis cliquez sur le nom du fichier pour l'ouvrir.":"Fichiers enregistrés dans l'application (Suivi des consultations). Utilisez l'export avec ZIP pour obtenir les fichiers.",9)]},null,{cells:H2.map(h=>T(h,1)),ht:30}];
+  let nfile=0;
+  cs.forEach(c=>{const a=aff(c.affaire)||{};docsOf(c).forEach(d=>{nfile++;const p=paths[d.id];
+    const ext=(d.name.match(/\.([^.]+)$/)||[,""])[1].toUpperCase();
+    r2.push({cells:[T(c.affaire),T(a.nom),T(c.lot),T(c.st),T(c.statut),M(c.montant),p?{v:d.name,s:7,link:p}:T(d.name),T(ext),{v:Math.max(1,Math.round((d.size||0)/1024)),s:10},D(d.added),T(p||(withZip?"Fichier introuvable sur ce poste":"Dans l'application"))]})})});
+  if(!nfile)r2.push({cells:[T("Aucun fichier joint pour ce périmètre.",9)]});
+  const sheets=[{name:"Offres",rows:r1,o:{widths:[10,24,18,24,14,24,18,14,26,13,13,13,13,14,12,9,9,40],freeze:4,filter:`A4:R${last1}`}},
+    {name:"Fichiers joints",rows:r2,o:{widths:[10,24,24,24,13,14,40,8,10,12,60],freeze:4,filter:nfile?`A4:K${nfile+4}`:null}}];
+  const xf=buildXLSX(sheets);const xlsx=zipStore(xf);
+  const base=`Offres-${num?safeName(num)+"-":""}${t}`;
+  if(withZip){const xb=new Uint8Array(await xlsx.arrayBuffer());const z=zipStore([{name:`${base}.xlsx`,data:xb},...zipFiles]);
+    download(`${base}.zip`,z,"application/zip");toast(`Export ZIP : ${cs.length} offre(s), ${zipFiles.length} fichier(s)`+(missing?` – ${missing} introuvable(s)`:""))}
+  else{download(`${base}.xlsx`,xlsx,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");toast(`Excel exporté : ${cs.length} offre(s), ${nfile} fichier(s) listé(s)`)}
+}
 /* ---------- Modales ---------- */
 let onSave=null;
 function modal(title,body,saveFn,footer){
